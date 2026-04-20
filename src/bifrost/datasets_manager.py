@@ -43,7 +43,13 @@ class DatasetObject:
         self.list_axis_objs = list_axis_objs
 
     @staticmethod
-    def _validate_inputs(group, name, values, units, notes):
+    def _validate_inputs(
+        group,
+        name,
+        values,
+        units,
+        notes,
+    ):
         if not isinstance(group, str) or (group.strip() == ""):
             raise ValueError("Dataset group must be a non-empty string.")
         if not isinstance(name, str) or (name.strip() == ""):
@@ -59,7 +65,9 @@ class DatasetObject:
         if not isinstance(notes, str): raise TypeError("Notes must be a string.")
 
     @staticmethod
-    def cast_units_to_string(units):
+    def cast_units_to_string(
+        units,
+    ):
         if not isinstance(units, (str, DatasetUnits)):
             raise TypeError(
                 "Error: Provided `units` was neither a string or an element of DatasetUnits.",
@@ -85,7 +93,9 @@ class DatasetObject:
             "notes": notes,
         }
 
-    def get_dict(self):
+    def get_dict(
+        self,
+    ):
         return {
             "group": self.group,
             "name": self.name,
@@ -95,13 +105,21 @@ class DatasetObject:
             "list_axis_dicts": [obj_axis.get_dict() for obj_axis in self.list_axis_objs],
         }
 
-    def add(self, dataset_values_in, list_axis_values_in):
+    def add(
+        self,
+        dataset_values_in,
+        list_axis_values_in,
+    ):
         self.reindex(
             dataset_values_in=dataset_values_in,
             list_axis_values_in=list_axis_values_in,
         )
 
-    def reindex(self, list_axis_values_in, dataset_values_in=None):
+    def reindex(
+        self,
+        list_axis_values_in,
+        dataset_values_in=None,
+    ):
         num_axes_in = len(list_axis_values_in)
         num_dataset_dim = len(self.values.shape)
         if num_dataset_dim != num_axes_in:
@@ -131,7 +149,8 @@ class DatasetObject:
         )
         dataset_values_updated = numpy.full(updated_dataset_shape, numpy.nan)
         dataset_indices_old = tuple(
-            numpy.searchsorted(obj_axis_updated.values, old_axis_values) for obj_axis_updated, old_axis_values in zip(
+            numpy.searchsorted(obj_axis_updated.values, old_axis_values)
+            for obj_axis_updated, old_axis_values in zip(
                 self.list_axis_objs,
                 list_axis_values_old,
             )

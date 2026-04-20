@@ -47,13 +47,18 @@ class AxisObject:
         self._global_ref = global_ref
 
     @property
-    def units(self):
+    def units(
+        self,
+    ):
         if self._global_ref is not None:
             return self._global_ref.units
         return self._units
 
     @units.setter
-    def units(self, units):
+    def units(
+        self,
+        units,
+    ):
         units = self.cast_units_to_string(units)
         if self._global_ref is not None:
             self._global_ref.units = units
@@ -61,13 +66,18 @@ class AxisObject:
             self._units = units
 
     @property
-    def notes(self):
+    def notes(
+        self,
+    ):
         if self._global_ref is not None:
             return self._global_ref.notes
         return self._notes
 
     @notes.setter
-    def notes(self, notes):
+    def notes(
+        self,
+        notes,
+    ):
         if not isinstance(notes, str):
             raise TypeError("notes need to be a string.")
         if self._global_ref is not None:
@@ -76,7 +86,13 @@ class AxisObject:
             self._notes = notes
 
     @staticmethod
-    def _validate_inputs(group, name, values, units, notes):
+    def _validate_inputs(
+        group,
+        name,
+        values,
+        units,
+        notes,
+    ):
         if not isinstance(group, str) or (group.strip() == ""):
             raise ValueError("Axis group must be a non-empty string.")
         if not isinstance(name, str) or (name.strip() == ""):
@@ -97,7 +113,9 @@ class AxisObject:
         if not isinstance(notes, str): raise TypeError("Notes must be a string.")
 
     @staticmethod
-    def cast_units_to_string(units):
+    def cast_units_to_string(
+        units,
+    ):
         if not isinstance(units, (str, AxisUnits)):
             raise TypeError(
                 "Error: Provided `units` was neither a string or an element of AxisUnits.",
@@ -123,12 +141,17 @@ class AxisObject:
             "notes": notes,
         }
 
-    def add(self, values):
+    def add(
+        self,
+        values,
+    ):
         ## merge the new + unique values into the existing set
         ## note: the following is equivelant to `numpy.sort(numpy.array(list(set(self.values) | set(values))))`
         self.values = numpy.unique(numpy.concatenate((self.values, numpy.array(values))))
 
-    def get_dict(self):
+    def get_dict(
+        self,
+    ):
         return {
             "group": self.group,
             "name": self.name,
@@ -137,7 +160,10 @@ class AxisObject:
             "notes": self.notes,
         }
 
-    def __eq__(self, obj_axis):
+    def __eq__(
+        self,
+        obj_axis,
+    ):
         if isinstance(obj_axis, AxisObject):
             bool_properties_are_the_same = all(
                 [

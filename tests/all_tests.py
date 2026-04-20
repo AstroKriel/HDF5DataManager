@@ -8,10 +8,14 @@ from bifrost import hdf5_manager, axes_manager, datasets_manager
 
 class TestHDF5DataManager(unittest.TestCase):
 
-    def setUp(self):
+    def setUp(
+        self,
+    ):
         self.obj_h5dm = hdf5_manager.HDF5DataManager()
 
-    def test_invalid_axis_creation(self):
+    def test_invalid_axis_creation(
+        self,
+    ):
         with self.assertRaises(ValueError):
             axes_manager.AxisObject.create_dict_inputs("", "valid_name", [1, 2, 3])  # empty group
         with self.assertRaises(ValueError):
@@ -48,7 +52,9 @@ class TestHDF5DataManager(unittest.TestCase):
                 "invalid_units",
             )  # invalid units
 
-    def test_invalid_dataset_creation(self):
+    def test_invalid_dataset_creation(
+        self,
+    ):
         with self.assertRaises(ValueError):
             datasets_manager.DatasetObject.create_dict_inputs(
                 "",
@@ -75,7 +81,9 @@ class TestHDF5DataManager(unittest.TestCase):
                 "invalid_units",
             )  # invalid units
 
-    def test_axis_creation(self):
+    def test_axis_creation(
+        self,
+    ):
         axis_values = numpy.arange(1000)
         dict_axis = axes_manager.AxisObject.create_dict_inputs(
             "axis_group",
@@ -90,7 +98,9 @@ class TestHDF5DataManager(unittest.TestCase):
         self.assertEqual(dict_axis["units"], axes_manager.AxisUnits.NOT_SPECIFIED.value)
         self.assertEqual(dict_axis["notes"], "Test axis")
 
-    def test_dataset_creation(self):
+    def test_dataset_creation(
+        self,
+    ):
         dataset_values = numpy.random.rand(1000) * 100
         dict_dataset = datasets_manager.DatasetObject.create_dict_inputs(
             "dataset_group",
@@ -105,7 +115,9 @@ class TestHDF5DataManager(unittest.TestCase):
         self.assertEqual(dict_dataset["units"], datasets_manager.DatasetUnits.DIMENSIONLESS.value)
         self.assertEqual(dict_dataset["notes"], "Test dataset")
 
-    def test_add_data(self):
+    def test_add_data(
+        self,
+    ):
         length = 100
         axis_values = numpy.arange(length)
         dataset_values = numpy.random.rand(length)
@@ -127,11 +139,15 @@ class TestHDF5DataManager(unittest.TestCase):
         stored_data = dict_dataset["values"]
         numpy.testing.assert_array_equal(stored_data, dataset_values)
 
-    def test_get_nonexistent_datasets(self):
+    def test_get_nonexistent_datasets(
+        self,
+    ):
         self.assertIsNone(self.obj_h5dm.get_local_dataset("nonexistent_group", "nonexistent_name"))
         self.assertIsNone(self.obj_h5dm.get_global_dataset("nonexistent_group", "nonexistent_name"))
 
-    def test_adding_multiple_datasets_with_a_shared_axis(self):
+    def test_adding_multiple_datasets_with_a_shared_axis(
+        self,
+    ):
         length_1 = 50
         length_2 = 20
         axis_values_1 = numpy.arange(length_1)
@@ -171,7 +187,9 @@ class TestHDF5DataManager(unittest.TestCase):
         numpy.testing.assert_array_equal(dict_dataset_1["values"], dataset_values_1)
         numpy.testing.assert_array_equal(dict_dataset_2["values"], dataset_values_2)
 
-    def test_extending_dataset(self):
+    def test_extending_dataset(
+        self,
+    ):
         axis_values = numpy.array([0, 1, 2])
         dataset_values = numpy.array([10, 20, 30])
         dict_axis = axes_manager.AxisObject.create_dict_inputs(
@@ -207,7 +225,9 @@ class TestHDF5DataManager(unittest.TestCase):
         expected_values = numpy.array([10, 20, 30, 40, 50])
         numpy.testing.assert_array_equal(global_data["values"], expected_values)
 
-    def test_reindexing_dataset_to_get_values_with_global_axis_values(self):
+    def test_reindexing_dataset_to_get_values_with_global_axis_values(
+        self,
+    ):
         axis_values = numpy.array([0, 1, 2])
         dataset_values = numpy.array([10, 20, 30])
         dict_axis = axes_manager.AxisObject.create_dict_inputs(
@@ -243,7 +263,9 @@ class TestHDF5DataManager(unittest.TestCase):
         expected_values = numpy.array([10, 20, 30, numpy.nan, numpy.nan])
         numpy.testing.assert_array_equal(global_data["values"], expected_values)
 
-    def test_dataset_reindexing_expands_correctly(self):
+    def test_dataset_reindexing_expands_correctly(
+        self,
+    ):
         axis_values = numpy.array([3, 4])
         dataset_values = numpy.array([30, 40])
         axis = axes_manager.AxisObject("group1", "axis1", axis_values)
@@ -256,7 +278,9 @@ class TestHDF5DataManager(unittest.TestCase):
             [numpy.nan, numpy.nan, numpy.nan, 30, 40, numpy.nan, numpy.nan],
         )
 
-    def test_dataset_overwrite_with_new_data(self):
+    def test_dataset_overwrite_with_new_data(
+        self,
+    ):
         axis_values = numpy.array([1, 2])
         dataset_values = numpy.array([10, 20])
         axis = axes_manager.AxisObject("group1", "axis1", axis_values)
@@ -267,7 +291,9 @@ class TestHDF5DataManager(unittest.TestCase):
         expected_values = numpy.array([0, 11, 22, 30])
         numpy.testing.assert_array_equal(dataset.values, expected_values)
 
-    def test_add_and_update_metadata(self):
+    def test_add_and_update_metadata(
+        self,
+    ):
         dict_axis = axes_manager.AxisObject.create_dict_inputs("axis_group", "axis_name", [0, 1, 2])
         dict_dataset = datasets_manager.DatasetObject.create_dict_inputs(
             "dataset_group",
@@ -288,7 +314,9 @@ class TestHDF5DataManager(unittest.TestCase):
         )
         self.assertEqual(updated_dataset["list_axis_dicts"][0]["notes"], "Updated notes")
 
-    def test_extend_existing_dataset(self):
+    def test_extend_existing_dataset(
+        self,
+    ):
         dict_axis = axes_manager.AxisObject.create_dict_inputs("axis_group", "axis_name", [0, 1, 2])
         dict_dataset = datasets_manager.DatasetObject.create_dict_inputs(
             "dataset_group",
@@ -306,7 +334,9 @@ class TestHDF5DataManager(unittest.TestCase):
         extended_dataset = self.obj_h5dm.get_global_dataset("dataset_group", "dataset_name")
         numpy.testing.assert_array_equal(extended_dataset["values"], [10, 20, 30, 40, 50])
 
-    def test_empty_axis_values(self):
+    def test_empty_axis_values(
+        self,
+    ):
         empty_axis_values = []
         with self.assertRaises(ValueError):
             axes_manager.AxisObject.create_dict_inputs(
@@ -316,7 +346,9 @@ class TestHDF5DataManager(unittest.TestCase):
                 axes_manager.AxisUnits.NOT_SPECIFIED,
             )
 
-    def test_mismatched_axis_and_dataset_shapes(self):
+    def test_mismatched_axis_and_dataset_shapes(
+        self,
+    ):
         axis_values = numpy.arange(3)
         dict_axis = axes_manager.AxisObject.create_dict_inputs(
             "axis_group",
@@ -334,7 +366,9 @@ class TestHDF5DataManager(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.obj_h5dm.add(dict_dataset, [dict_axis])
 
-    def test_axis_values_with_nan(self):
+    def test_axis_values_with_nan(
+        self,
+    ):
         axis_values = numpy.array([1, 2, numpy.nan, 4])
         with self.assertRaises(ValueError):
             axes_manager.AxisObject.create_dict_inputs(
@@ -344,7 +378,9 @@ class TestHDF5DataManager(unittest.TestCase):
                 axes_manager.AxisUnits.NOT_SPECIFIED,
             )
 
-    def test_invalid_axis_unit_type(self):
+    def test_invalid_axis_unit_type(
+        self,
+    ):
         axis_values = numpy.arange(3)
         with self.assertRaises(TypeError):
             axes_manager.AxisObject.create_dict_inputs(
@@ -354,7 +390,9 @@ class TestHDF5DataManager(unittest.TestCase):
                 "invalid_unit",
             )
 
-    def test_invalid_dataset_unit_type(self):
+    def test_invalid_dataset_unit_type(
+        self,
+    ):
         dataset_values = numpy.random.rand(3)
         with self.assertRaises(TypeError):
             datasets_manager.DatasetObject.create_dict_inputs(
@@ -364,7 +402,9 @@ class TestHDF5DataManager(unittest.TestCase):
                 "invalid_unit",
             )
 
-    def test_adding_overlap_axis_values(self):
+    def test_adding_overlap_axis_values(
+        self,
+    ):
         axis_values_1 = numpy.array([1, 2, 3])
         axis_values_2 = numpy.array([2, 3, 4])
         dataset_values = numpy.random.rand(3)
@@ -395,7 +435,9 @@ class TestHDF5DataManager(unittest.TestCase):
             axis_values_expected,
         )
 
-    def test_duplicate_dataset_with_identical_axis(self):
+    def test_duplicate_dataset_with_identical_axis(
+        self,
+    ):
         axis_values = numpy.arange(3)
         dataset_values = numpy.random.rand(3)
         dict_axis = axes_manager.AxisObject.create_dict_inputs(
@@ -417,7 +459,9 @@ class TestHDF5DataManager(unittest.TestCase):
         dict_dataset_2 = self.obj_h5dm.get_local_dataset("dataset_group", "dataset_name")
         numpy.testing.assert_array_equal(dict_dataset_1["values"], dict_dataset_2["values"])
 
-    def test_missing_axis_values(self):
+    def test_missing_axis_values(
+        self,
+    ):
         dataset_values = numpy.random.rand(3)
         dict_dataset = datasets_manager.DatasetObject.create_dict_inputs(
             "dataset_group",
@@ -428,7 +472,9 @@ class TestHDF5DataManager(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.obj_h5dm.add(dict_dataset, [])
 
-    def test_adding_datasets_with_different_units(self):
+    def test_adding_datasets_with_different_units(
+        self,
+    ):
         axis_values = numpy.arange(3)
         dict_axis = axes_manager.AxisObject.create_dict_inputs(
             "axis_group",
@@ -457,7 +503,9 @@ class TestHDF5DataManager(unittest.TestCase):
         self.assertIsNotNone(dict_dataset_1)
         self.assertIsNotNone(dict_dataset_2)
 
-    def test_global_axis_inheritance(self):
+    def test_global_axis_inheritance(
+        self,
+    ):
         self.dict_axis = axes_manager.AxisObject.create_dict_inputs(
             "axis_group",
             "axis_name",
@@ -489,7 +537,9 @@ class TestHDF5DataManager(unittest.TestCase):
 
 class TestHDF5DataManagerSaveLoad(unittest.TestCase):
 
-    def test_valid_file_structure(self):
+    def test_valid_file_structure(
+        self,
+    ):
         tmp_filename = tempfile.mktemp(suffix=".h5")
         try:
             dict_axis = axes_manager.AxisObject.create_dict_inputs(
@@ -513,7 +563,9 @@ class TestHDF5DataManagerSaveLoad(unittest.TestCase):
         finally:
             os.remove(tmp_filename)
 
-    def test_invalid_file_structure(self):
+    def test_invalid_file_structure(
+        self,
+    ):
         tmp_filename = tempfile.mktemp(suffix=".h5")
         try:
             with h5py.File(tmp_filename, 'w') as f:
@@ -522,11 +574,15 @@ class TestHDF5DataManagerSaveLoad(unittest.TestCase):
         finally:
             os.remove(tmp_filename)
 
-    def test_nonexistent_file(self):
+    def test_nonexistent_file(
+        self,
+    ):
         non_existent_file = "non_existent_file.h5"
         self.assertFalse(hdf5_manager.HDF5DataManager.validate_h5file_structure(non_existent_file))
 
-    def test_missing_required_groups(self):
+    def test_missing_required_groups(
+        self,
+    ):
         tmp_filename = tempfile.mktemp(suffix=".h5")
         try:
             with h5py.File(tmp_filename, 'w') as f:
@@ -535,7 +591,9 @@ class TestHDF5DataManagerSaveLoad(unittest.TestCase):
         finally:
             os.remove(tmp_filename)
 
-    def test_invalid_dataset_structure(self):
+    def test_invalid_dataset_structure(
+        self,
+    ):
         tmp_filename = tempfile.mktemp(suffix=".h5")
         try:
             with h5py.File(tmp_filename, 'w') as f:
@@ -549,7 +607,9 @@ class TestHDF5DataManagerSaveLoad(unittest.TestCase):
         finally:
             os.remove(tmp_filename)
 
-    def test_save_and_load_hdf5_file(self):
+    def test_save_and_load_hdf5_file(
+        self,
+    ):
         # Save the current manager to a temporary HDF5 file
         tmp_filename = tempfile.mktemp(suffix=".h5")
         try:
@@ -605,7 +665,9 @@ class TestHDF5DataManagerSaveLoad(unittest.TestCase):
         finally:
             os.remove(tmp_filename)
 
-    def test_save_load_multiple_datasets(self):
+    def test_save_load_multiple_datasets(
+        self,
+    ):
         axis1 = axes_manager.AxisObject.create_dict_inputs("group1", "axis1", [0, 1, 2])
         axis2 = axes_manager.AxisObject.create_dict_inputs("group2", "axis2", [3, 4, 5])
         dataset1 = datasets_manager.DatasetObject.create_dict_inputs(
@@ -632,7 +694,9 @@ class TestHDF5DataManagerSaveLoad(unittest.TestCase):
         finally:
             os.remove(tmp_filename)
 
-    def test_file_structure_validation(self):
+    def test_file_structure_validation(
+        self,
+    ):
         obj_h5dm = hdf5_manager.HDF5DataManager()
         axis = axes_manager.AxisObject.create_dict_inputs("group", "axis", [0, 1, 2])
         dataset = datasets_manager.DatasetObject.create_dict_inputs(
@@ -655,7 +719,9 @@ class TestHDF5DataManagerSaveLoad(unittest.TestCase):
             os.remove(valid_filename)
             os.remove(invalid_filename)
 
-    def test_load_invalid_file(self):
+    def test_load_invalid_file(
+        self,
+    ):
         invalid_filename = tempfile.mktemp(suffix=".h5")
         try:
             with h5py.File(invalid_filename, 'w') as f:

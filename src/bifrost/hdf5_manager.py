@@ -19,13 +19,18 @@ from bifrost import datasets_manager
 
 class HDF5DataManager:
 
-    def __init__(self):
+    def __init__(
+        self,
+    ):
         self.dict_global_axes = {}  # { axes_group: { axis_name: axes.AxisObject, ... }, ... }
         self.dict_datasets = {}  # { dataset_group: { dataset_name: dataset.DatasetObject, ... }, ... }
-        self.dict_axis_dependencies = {}  # { (axis_group, axis_name): [ (dataset_group, dataset_name), ... ], ... }
+        self.dict_axis_dependencies = {
+        }  # { (axis_group, axis_name): [ (dataset_group, dataset_name), ... ], ... }
 
     @staticmethod
-    def validate_h5file_structure(file_path: str) -> bool:
+    def validate_h5file_structure(
+        file_path: str,
+    ) -> bool:
         try:
             with h5py.File(file_path, "r") as file_pointer:
                 if ("global_axes" not in file_pointer) or ("datasets" not in file_pointer):
@@ -45,7 +50,10 @@ class HDF5DataManager:
             return False
 
     @classmethod
-    def load_hdf5_file(cls, file_path):
+    def load_hdf5_file(
+        cls,
+        file_path,
+    ):
         if not HDF5DataManager.validate_h5file_structure(file_path):
             raise ValueError(f"Invalid HDF5 file structure: {file_path}")
         obj_h5dm = cls()  # initialise an instance of HDF5DataManager
@@ -105,7 +113,10 @@ class HDF5DataManager:
                         )
         return obj_h5dm
 
-    def save_hdf5_file(self, file_path):
+    def save_hdf5_file(
+        self,
+        file_path,
+    ):
         with h5py.File(file_path, "w") as h5_file:
             h5_global_axes = h5_file.create_group("global_axes")
             for axis_group, dict_axes_group in self.dict_global_axes.items():
@@ -148,7 +159,11 @@ class HDF5DataManager:
                             data=numpy.array(obj_axis_local.values),
                         )
 
-    def add(self, dict_dataset, list_axis_dicts):
+    def add(
+        self,
+        dict_dataset,
+        list_axis_dicts,
+    ):
         dataset_group = dict_dataset.get("group")
         dataset_name = dict_dataset.get("name")
         dataset_id = (dataset_group, dataset_name)
@@ -224,7 +239,10 @@ class HDF5DataManager:
             )
 
     @staticmethod
-    def _validate_dimensions(dataset_values, list_axis_dicts):
+    def _validate_dimensions(
+        dataset_values,
+        list_axis_dicts,
+    ):
         list_errors = []
         ## ensure alignment between dataset and axes
         ## 1. make sure that the right number of axes have been provided
@@ -241,7 +259,13 @@ class HDF5DataManager:
                 )
         if len(list_errors) > 0: raise ValueError("\n".join(list_errors))
 
-    def update_global_axis_metadata(self, axis_group, axis_name, units=None, notes=None):
+    def update_global_axis_metadata(
+        self,
+        axis_group,
+        axis_name,
+        units=None,
+        notes=None,
+    ):
         if axis_group not in self.dict_global_axes:
             raise ValueError(f"Global axis group '{axis_group}' not found.")
         if axis_name not in self.dict_global_axes[axis_group]:
@@ -258,13 +282,21 @@ class HDF5DataManager:
                 raise TypeError("new_notes must be a string.")
             obj_axis_global.notes = notes
 
-    def get_local_dataset(self, dataset_group, dataset_name):
+    def get_local_dataset(
+        self,
+        dataset_group,
+        dataset_name,
+    ):
         """get the dataset only where it has been defined."""
         if (dataset_group not in self.dict_datasets): return None
         if (dataset_name not in self.dict_datasets[dataset_group]): return None
         return self.dict_datasets[dataset_group][dataset_name].get_dict()
 
-    def get_global_dataset(self, dataset_group, dataset_name):
+    def get_global_dataset(
+        self,
+        dataset_group,
+        dataset_name,
+    ):
         """get the dataset and indicate where data is not defined (compared to the global axis) with NaNs."""
         if dataset_group not in self.dict_datasets: return None
         if dataset_name not in self.dict_datasets[dataset_group]: return None
