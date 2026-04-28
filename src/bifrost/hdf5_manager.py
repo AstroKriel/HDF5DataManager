@@ -72,7 +72,11 @@ class HDF5DataManager:
                         axis_id = (axis_group, axis_name)
                         str_axis_dependencies = h5_global_axis.attrs.get("dependencies", "[]")
                         obj_h5dm.dict_axis_dependencies[axis_id] = [
-                            tuple(dependency.split("/")) for dependency in json.loads(str_axis_dependencies)
+                            tuple(
+                                dependency.split(
+                                    "/",
+                                ),
+                            ) for dependency in json.loads(str_axis_dependencies)
                         ]
             if "datasets" in h5_file:
                 for dataset_group, h5_datasets in h5_file["datasets"].items():

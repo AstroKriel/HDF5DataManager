@@ -147,7 +147,9 @@ class AxisObject:
     ):
         ## merge the new + unique values into the existing set
         ## note: the following is equivelant to `numpy.sort(numpy.array(list(set(self.values) | set(values))))`
-        self.values = numpy.unique(numpy.concatenate((self.values, numpy.array(values))))
+        self.values = numpy.unique(
+            numpy.concatenate((self.values, numpy.array(values))),
+        )
 
     def get_dict(
         self,

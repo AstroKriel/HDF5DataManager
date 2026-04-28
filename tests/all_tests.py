@@ -142,8 +142,18 @@ class TestHDF5DataManager(unittest.TestCase):
     def test_get_nonexistent_datasets(
         self,
     ):
-        self.assertIsNone(self.obj_h5dm.get_local_dataset("nonexistent_group", "nonexistent_name"))
-        self.assertIsNone(self.obj_h5dm.get_global_dataset("nonexistent_group", "nonexistent_name"))
+        self.assertIsNone(
+            self.obj_h5dm.get_local_dataset(
+                "nonexistent_group",
+                "nonexistent_name",
+            ),
+        )
+        self.assertIsNone(
+            self.obj_h5dm.get_global_dataset(
+                "nonexistent_group",
+                "nonexistent_name",
+            ),
+        )
 
     def test_adding_multiple_datasets_with_a_shared_axis(
         self,
@@ -429,7 +439,9 @@ class TestHDF5DataManager(unittest.TestCase):
         self.obj_h5dm.add(dict_dataset, [axis_dict_1])
         self.obj_h5dm.add(dict_dataset, [axis_dict_2])
         dict_dataset = self.obj_h5dm.get_local_dataset("dataset_group", "dataset_name")
-        axis_values_expected = numpy.unique(numpy.concatenate((axis_values_1, axis_values_2)))
+        axis_values_expected = numpy.unique(
+            numpy.concatenate((axis_values_1, axis_values_2)),
+        )
         numpy.testing.assert_array_equal(
             dict_dataset["list_axis_dicts"][0]["values"],
             axis_values_expected,
@@ -559,7 +571,11 @@ class TestHDF5DataManagerSaveLoad(unittest.TestCase):
             obj_h5dm_save = hdf5_manager.HDF5DataManager()
             obj_h5dm_save.add(dict_dataset, [dict_axis])
             obj_h5dm_save.save_hdf5_file(tmp_filename)
-            self.assertTrue(hdf5_manager.HDF5DataManager.validate_h5file_structure(tmp_filename))
+            self.assertTrue(
+                hdf5_manager.HDF5DataManager.validate_h5file_structure(
+                    tmp_filename,
+                ),
+            )
         finally:
             os.remove(tmp_filename)
 
@@ -570,7 +586,11 @@ class TestHDF5DataManagerSaveLoad(unittest.TestCase):
         try:
             with h5py.File(tmp_filename, 'w') as f:
                 f.create_group("invalid_group")
-            self.assertFalse(hdf5_manager.HDF5DataManager.validate_h5file_structure(tmp_filename))
+            self.assertFalse(
+                hdf5_manager.HDF5DataManager.validate_h5file_structure(
+                    tmp_filename,
+                ),
+            )
         finally:
             os.remove(tmp_filename)
 
@@ -578,7 +598,11 @@ class TestHDF5DataManagerSaveLoad(unittest.TestCase):
         self,
     ):
         non_existent_file = "non_existent_file.h5"
-        self.assertFalse(hdf5_manager.HDF5DataManager.validate_h5file_structure(non_existent_file))
+        self.assertFalse(
+            hdf5_manager.HDF5DataManager.validate_h5file_structure(
+                non_existent_file,
+            ),
+        )
 
     def test_missing_required_groups(
         self,
@@ -587,7 +611,11 @@ class TestHDF5DataManagerSaveLoad(unittest.TestCase):
         try:
             with h5py.File(tmp_filename, 'w') as f:
                 f.create_group("global_axes")  # Missing "datasets" group
-            self.assertFalse(hdf5_manager.HDF5DataManager.validate_h5file_structure(tmp_filename))
+            self.assertFalse(
+                hdf5_manager.HDF5DataManager.validate_h5file_structure(
+                    tmp_filename,
+                ),
+            )
         finally:
             os.remove(tmp_filename)
 
@@ -603,7 +631,11 @@ class TestHDF5DataManagerSaveLoad(unittest.TestCase):
                 dataset = dataset_group.create_group("dataset_name")
                 dataset.create_dataset("values", data=[1, 2, 3])
                 # Missing "local_axes" group
-            self.assertFalse(hdf5_manager.HDF5DataManager.validate_h5file_structure(tmp_filename))
+            self.assertFalse(
+                hdf5_manager.HDF5DataManager.validate_h5file_structure(
+                    tmp_filename,
+                ),
+            )
         finally:
             os.remove(tmp_filename)
 
@@ -709,11 +741,17 @@ class TestHDF5DataManagerSaveLoad(unittest.TestCase):
         invalid_filename = tempfile.mktemp(suffix=".h5")
         try:
             obj_h5dm.save_hdf5_file(valid_filename)
-            self.assertTrue(hdf5_manager.HDF5DataManager.validate_h5file_structure(valid_filename))
+            self.assertTrue(
+                hdf5_manager.HDF5DataManager.validate_h5file_structure(
+                    valid_filename,
+                ),
+            )
             with h5py.File(invalid_filename, 'w') as f:
                 f.create_group("invalid_group")
             self.assertFalse(
-                hdf5_manager.HDF5DataManager.validate_h5file_structure(invalid_filename),
+                hdf5_manager.HDF5DataManager.validate_h5file_structure(
+                    invalid_filename,
+                ),
             )
         finally:
             os.remove(valid_filename)
