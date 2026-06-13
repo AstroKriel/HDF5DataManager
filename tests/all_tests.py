@@ -8,9 +8,11 @@ from bifrost import hdf5_manager, axes_manager, datasets_manager
 
 class TestHDF5DataManager(unittest.TestCase):
 
+    obj_h5dm: hdf5_manager.HDF5DataManager
+
     def setUp(
         self,
-    ):
+    ) -> None:
         self.obj_h5dm = hdf5_manager.HDF5DataManager()
 
     def test_invalid_axis_creation(
@@ -49,7 +51,7 @@ class TestHDF5DataManager(unittest.TestCase):
                 "valid_group",
                 "valid_name",
                 [1, 2, 3],
-                "invalid_units",
+                "invalid_units",  # pyright: ignore[reportArgumentType]
             )  # invalid units
 
     def test_invalid_dataset_creation(
@@ -78,7 +80,7 @@ class TestHDF5DataManager(unittest.TestCase):
                 "valid_group",
                 "valid_name",
                 [1, 2, 3],
-                "invalid_units",
+                "invalid_units",  # pyright: ignore[reportArgumentType]
             )  # invalid units
 
     def test_axis_creation(
@@ -135,7 +137,7 @@ class TestHDF5DataManager(unittest.TestCase):
         )
         self.obj_h5dm.add(dict_dataset, [dict_axis])
         dict_dataset = self.obj_h5dm.get_local_dataset("dataset_group", "dataset_name")
-        self.assertIsNotNone(dict_dataset)
+        assert dict_dataset is not None
         stored_data = dict_dataset["values"]
         numpy.testing.assert_array_equal(stored_data, dataset_values)
 
@@ -192,8 +194,8 @@ class TestHDF5DataManager(unittest.TestCase):
         self.obj_h5dm.add(dataset_dict_2, [axis_dict_1, axis_dict_2])
         dict_dataset_1 = self.obj_h5dm.get_local_dataset("dataset_group", "dataset_1")
         dict_dataset_2 = self.obj_h5dm.get_local_dataset("dataset_group", "dataset_2")
-        self.assertIsNotNone(dict_dataset_1)
-        self.assertIsNotNone(dict_dataset_2)
+        assert dict_dataset_1 is not None
+        assert dict_dataset_2 is not None
         numpy.testing.assert_array_equal(dict_dataset_1["values"], dataset_values_1)
         numpy.testing.assert_array_equal(dict_dataset_2["values"], dataset_values_2)
 
@@ -231,7 +233,7 @@ class TestHDF5DataManager(unittest.TestCase):
         )
         self.obj_h5dm.add(new_dataset_dict, [new_axis_dict])
         global_data = self.obj_h5dm.get_global_dataset("dataset_group", "dataset_name")
-        self.assertIsNotNone(global_data)
+        assert global_data is not None
         expected_values = numpy.array([10, 20, 30, 40, 50])
         numpy.testing.assert_array_equal(global_data["values"], expected_values)
 
@@ -397,7 +399,7 @@ class TestHDF5DataManager(unittest.TestCase):
                 "axis_group",
                 "axis_name",
                 axis_values,
-                "invalid_unit",
+                "invalid_unit",  # pyright: ignore[reportArgumentType]
             )
 
     def test_invalid_dataset_unit_type(
@@ -409,7 +411,7 @@ class TestHDF5DataManager(unittest.TestCase):
                 "dataset_group",
                 "dataset_name",
                 dataset_values,
-                "invalid_unit",
+                "invalid_unit",  # pyright: ignore[reportArgumentType]
             )
 
     def test_adding_overlap_axis_values(
@@ -518,21 +520,21 @@ class TestHDF5DataManager(unittest.TestCase):
     def test_global_axis_inheritance(
         self,
     ):
-        self.dict_axis = axes_manager.AxisObject.create_dict_inputs(
+        dict_axis = axes_manager.AxisObject.create_dict_inputs(
             "axis_group",
             "axis_name",
             [0, 1, 2],
             units=axes_manager.AxisUnits.DIMENSIONLESS,
             notes="original axis",
         )
-        self.dict_dataset = datasets_manager.DatasetObject.create_dict_inputs(
+        dict_dataset = datasets_manager.DatasetObject.create_dict_inputs(
             "dataset_group",
             "dataset_name",
             [10, 20, 30],
             units=datasets_manager.DatasetUnits.DIMENSIONLESS,
             notes="test dataset",
         )
-        self.obj_h5dm.add(self.dict_dataset, [self.dict_axis])
+        self.obj_h5dm.add(dict_dataset, [dict_axis])
         new_units = axes_manager.AxisUnits.T_TURB
         new_notes = "updated global axis notes"
         self.obj_h5dm.update_global_axis_metadata(

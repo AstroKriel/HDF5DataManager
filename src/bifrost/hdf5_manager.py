@@ -197,6 +197,7 @@ class HDF5DataManager:
             if dataset_id not in self.dict_axis_dependencies[axis_id]:
                 self.dict_axis_dependencies[axis_id].append(dataset_id)
             ## store information relevant for initialising or updating (merging + reindexing) the dataset
+            obj_axis_local: axes_manager.AxisObject | None = None
             if bool_init_dataset:
                 obj_axis_local = axes_manager.AxisObject(
                     group=axis_group,
@@ -212,6 +213,7 @@ class HDF5DataManager:
             if axis_group not in self.dict_global_axes: self.dict_global_axes[axis_group] = {}
             ## initialise the global axis object if it does not already exist
             if axis_name not in self.dict_global_axes[axis_group]:
+                assert obj_axis_local is not None
                 ## use a copy of the local axis object
                 ## note: a deep-copy is necessary, so that the global values can be extended without affecting the local dataset axis
                 self.dict_global_axes[axis_group][axis_name] = copy.deepcopy(obj_axis_local)
