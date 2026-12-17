@@ -1,1 +1,5 @@
-# HDF5DataManager (Bifrost; the Rainbow Bridge between Asgard and Midgard)
+# HDF5DataManager (`bifrost`; the Rainbow Bridge)
+
+## License
+
+This project is licensed under the MIT License; see the [LICENSE.md](./LICENSE.md) file for details.
