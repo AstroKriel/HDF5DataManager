@@ -28,11 +28,12 @@ class Axis:
     Fields
     ---
     - `values`:
-        Non-empty, finite, and strictly increasing; int32, int64, float32, or float64.
+        Finite and strictly increasing; int32, int64, float32, or float64. Empty for an axis that is filled in as it
+        goes, such as snapshot times.
 
     - `edges`:
         For an axis whose values are cell centres (such as shared PDF bins): the cell boundaries, one more than there
-        are values, strictly increasing.
+        are values, strictly increasing. An empty axis cannot carry them, since an axis with edges cannot be extended.
 
     - `value_names`:
         For an axis that stands for text (such as scheme names): one name per value.
@@ -68,6 +69,10 @@ class Axis:
         if not isinstance(edges, numpy.ndarray):
             raise TypeError(
                 f"`edges` of axis `{self.name}` must be a numpy array; got `{type(edges).__name__}`.",
+            )
+        if self.values.size == 0:
+            raise ValueError(
+                f"axis `{self.name}` is empty, so it cannot carry `edges`; an axis with edges cannot be extended.",
             )
         expected_num_edges = self.values.size + 1
         if edges.shape != (expected_num_edges, ):

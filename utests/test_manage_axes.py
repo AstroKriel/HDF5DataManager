@@ -10,15 +10,18 @@ import tempfile
 import unittest
 
 ## third-party
+import h5py
 import numpy
 
 ## local
 import build_test_files
 from bifrost import (
     axis_types,
+    copy_file,
     load_datasets,
     manage_axes,
     manage_datasets,
+    manage_file,
     metadata_types,
 )
 
@@ -218,15 +221,31 @@ class TestManageAxes_Extend(unittest.TestCase):
         numpy.testing.assert_array_equal(spectrum.values[2], [1.0, 2.0, 3.0, 4.0])
         self.assertTrue(bool(numpy.all(numpy.isnan(spectrum.values[1]))))
 
-    def test_values_already_held_are_refused(
+    def test_values_already_held_are_skipped(
         self,
     ):
-        with self.assertRaises(ValueError):
-            manage_axes.extend_axis(
-                self.file_path,
-                axis_name="time_snapshots",
-                new_values=numpy.array([2.0, 3.0]),
-            )
+        manage_axes.extend_axis(
+            self.file_path,
+            axis_name="time_snapshots",
+            new_values=numpy.array([1.0, 3.0]),
+        )
+        spectrum = self._load_spectrum()
+        numpy.testing.assert_array_equal(spectrum.axes[0].values, [0.0, 1.0, 2.0, 3.0])
+        numpy.testing.assert_array_equal(spectrum.values[1], [1.0, 2.0, 3.0, 4.0])
+
+    def test_extending_with_only_held_values_does_nothing(
+        self,
+    ):
+        manage_axes.extend_axis(
+            self.file_path,
+            axis_name="k",
+            new_values=numpy.array([2, 3]),
+        )
+        axis = manage_axes.load_axis(
+            self.file_path,
+            axis_name="k",
+        )
+        numpy.testing.assert_array_equal(axis.values, build_test_files.K_VALUES)
 
     def test_values_that_change_on_cast_are_refused(
         self,
@@ -270,6 +289,132 @@ class TestManageAxes_Extend(unittest.TestCase):
             axis_name="scheme",
         )
         self.assertEqual(scheme.value_names, ("plm", "ppm", "weno"))
+        with self.assertRaisesRegex(ValueError, "under other names"):
+            manage_axes.extend_axis(
+                self.file_path,
+                axis_name="scheme",
+                new_values=numpy.array([1]),
+                new_value_names=("weno", ),
+            )
+
+
+class TestManageAxes_Empty(unittest.TestCase):
+
+    def setUp(
+        self,
+    ):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.file_path = pathlib.Path(self.temp_dir.name) / "run.h5"
+        manage_file.create_file(self.file_path)
+        manage_axes.add_axis(
+            self.file_path,
+            axis=axis_types.Axis(
+                name="time",
+                values=numpy.array([], dtype=numpy.float64),
+                metadata=metadata_types.Metadata(
+                    units="code",
+                    latex_label="t",
+                ),
+            ),
+        )
+        manage_axes.add_axis(
+            self.file_path,
+            axis=axis_types.Axis(
+                name="k",
+                values=numpy.arange(1, 65, dtype=numpy.int64),
+                metadata=metadata_types.Metadata(
+                    units="code",
+                    latex_label="k",
+                ),
+            ),
+        )
+        manage_datasets.add_dataset(
+            self.file_path,
+            dataset_name="spectrum",
+            axis_names=("time", "k"),
+            metadata=metadata_types.Metadata(
+                units="code",
+                latex_label="E",
+            ),
+        )
+
+    def tearDown(
+        self,
+    ):
+        self.temp_dir.cleanup()
+
+    def test_dataset_on_an_empty_axis_has_no_entries(
+        self,
+    ):
+        spectrum = load_datasets.load_dataset(
+            self.file_path,
+            dataset_name="spectrum",
+        )
+        self.assertEqual(spectrum.values.shape, (0, 64))
+
+    def test_extending_before_every_fill_builds_the_axis(
+        self,
+    ):
+        for time_value in (0.0, 0.5, 0.5, 1.0):
+            manage_axes.extend_axis(
+                self.file_path,
+                axis_name="time",
+                new_values=numpy.array([time_value]),
+            )
+            manage_datasets.fill_values(
+                self.file_path,
+                dataset_name="spectrum",
+                values=numpy.full(64, time_value),
+                axis_values={"time": time_value},
+                overwrite=True,
+            )
+        spectrum = load_datasets.load_dataset(
+            self.file_path,
+            dataset_name="spectrum",
+        )
+        numpy.testing.assert_array_equal(spectrum.axes[0].values, [0.0, 0.5, 1.0])
+        numpy.testing.assert_array_equal(spectrum.values[:, 0], [0.0, 0.5, 1.0])
+
+    def test_chunks_match_a_dataset_created_with_one_entry(
+        self,
+    ):
+        with h5py.File(self.file_path, "r") as h5_file:
+            h5_spectrum = h5_file["spectrum"]
+            if not isinstance(h5_spectrum, h5py.Dataset):
+                self.fail("`spectrum` is not an HDF5 dataset.")
+            spectrum_chunks = h5_spectrum.chunks
+        self.assertEqual(spectrum_chunks, (1, 64))
+
+    def test_extract_and_repack_keep_an_empty_axis(
+        self,
+    ):
+        output_path = pathlib.Path(self.temp_dir.name) / "part.h5"
+        copy_file.extract_datasets(
+            self.file_path,
+            output_path=output_path,
+            names=["spectrum"],
+        )
+        copy_file.repack_file(self.file_path)
+        for file_path in (output_path, self.file_path):
+            spectrum = load_datasets.load_dataset(
+                file_path,
+                dataset_name="spectrum",
+            )
+            self.assertEqual(spectrum.values.shape, (0, 64))
+
+    def test_empty_axis_cannot_carry_edges(
+        self,
+    ):
+        with self.assertRaisesRegex(ValueError, "is empty, so it cannot carry `edges`"):
+            axis_types.Axis(
+                name="bins",
+                values=numpy.array([], dtype=numpy.float64),
+                metadata=metadata_types.Metadata(
+                    units="1",
+                    latex_label="b",
+                ),
+                edges=numpy.array([0.0]),
+            )
 
 
 class TestManageAxes_Remove(unittest.TestCase):

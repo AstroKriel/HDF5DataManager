@@ -278,7 +278,7 @@ def _copy_dataset(
         new_h5_dataset,
         metadata=_read_layout.read_metadata(h5_dataset),
     )
-    for chunk_slices in h5_dataset.iter_chunks():
+    for chunk_slices in _read_layout.get_chunk_slices(h5_dataset):
         _copy_chunk(
             h5_dataset=h5_dataset,
             new_h5_dataset=new_h5_dataset,

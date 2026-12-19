@@ -152,7 +152,7 @@ def ensure_valid_axis_values(
     *,
     axis_name: str,
 ) -> None:
-    """Raise unless `values` is a non-empty 1D array of an allowed dtype, finite and strictly increasing."""
+    """Raise unless `values` is a 1D array of an allowed dtype, finite and strictly increasing; it may be empty."""
     if not isinstance(values, numpy.ndarray):
         raise TypeError(f"values of axis `{axis_name}` must be a numpy array; got `{type(values).__name__}`.")
     if values.dtype not in AXIS_DTYPES:
@@ -161,8 +161,6 @@ def ensure_valid_axis_values(
         )
     if values.ndim != 1:
         raise ValueError(f"values of axis `{axis_name}` must be 1D; got shape {values.shape}.")
-    if values.size == 0:
-        raise ValueError(f"values of axis `{axis_name}` must not be empty.")
     values_are_finite = bool(numpy.all(numpy.isfinite(values)))
     if not values_are_finite:
         raise ValueError(f"values of axis `{axis_name}` must be finite.")

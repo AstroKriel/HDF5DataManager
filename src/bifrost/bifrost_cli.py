@@ -79,8 +79,39 @@ def _format_filled_percent(
     num_filled_entries: int,
     num_entries: int,
 ) -> str:
-    filled_percent = 100.0 * num_filled_entries / num_entries
-    return f"{filled_percent:.0f}% filled"
+    if num_entries == 0:
+        filled_text = "no entries yet"
+    else:
+        filled_percent = 100.0 * num_filled_entries / num_entries
+        filled_text = f"{filled_percent:.0f}% filled"
+    return filled_text
+
+
+def _format_axis_summary(
+    axis_summary: inspect_file.AxisSummary,
+) -> str:
+    if axis_summary.length == 0:
+        values_text = "no values yet"
+    elif axis_summary.value_names is not None:
+        values_text = f"{axis_summary.length} values: {', '.join(axis_summary.value_names)}"
+    else:
+        values_text = (
+            f"{axis_summary.length} values, {format_number(axis_summary.minimum)} to"
+            f" {format_number(axis_summary.maximum)}"
+        )
+    return f"{values_text}, {axis_summary.units}"
+
+
+def _format_unused_space(
+    file_summary: inspect_file.FileSummary,
+) -> str:
+    unused_text = f"about {format_bytes(file_summary.unused_bytes)}"
+    repack_is_worthwhile = inspect_file.check_repack_is_worthwhile(file_summary)
+    if repack_is_worthwhile:
+        advice_text = "`bifrost repack` reclaims it"
+    else:
+        advice_text = "too little to be worth repacking"
+    return f"{unused_text}; {advice_text}"
 
 
 ##
@@ -225,7 +256,7 @@ def _show_file_summary(
         status=manage_log.OutcomeStatus.SUCCESS,
         items={
             "size": format_bytes(file_summary.file_size_bytes),
-            "unused": f"about {format_bytes(file_summary.unused_bytes)}; `bifrost repack` reclaims it",
+            "unused": _format_unused_space(file_summary),
             **file_summary.file_attributes,
         },
     )
@@ -233,10 +264,7 @@ def _show_file_summary(
         f"{len(file_summary.axis_summaries)} axes",
         status=manage_log.OutcomeStatus.SUCCESS,
         items={
-            _axis_summary.name: (
-                f"{_axis_summary.length} values, {format_number(_axis_summary.minimum)} to"
-                f" {format_number(_axis_summary.maximum)}, {_axis_summary.units}"
-            )
+            _axis_summary.name: _format_axis_summary(_axis_summary)
             for _axis_summary in file_summary.axis_summaries
         },
     )
@@ -265,6 +293,12 @@ def _show_dataset_detail(
         dataset_name=dataset_name,
     )
     dataset_summary = dataset_detail.dataset_summary
+    metadata_items = {
+        "units": dataset_detail.metadata.units,
+        "latex label": dataset_detail.metadata.latex_label,
+    }
+    if dataset_detail.metadata.description is not None:
+        metadata_items["description"] = dataset_detail.metadata.description
     manage_log.log_outcome(
         dataset_name,
         status=manage_log.OutcomeStatus.SUCCESS,
@@ -274,12 +308,7 @@ def _show_dataset_detail(
                 axis_names=dataset_summary.axis_names,
                 shape=dataset_summary.shape,
             ),
-            "units":
-            dataset_detail.metadata.units,
-            "latex label":
-            dataset_detail.metadata.latex_label,
-            "description":
-            str(dataset_detail.metadata.description),
+            **metadata_items,
             "filled":
             _format_filled_percent(
                 num_filled_entries=dataset_summary.num_filled_entries,
@@ -382,7 +411,7 @@ def repack(
     run_is_dry = manage_cli.get_built_in_params().dry_run
     if run_is_dry:
         manage_log.log_outcome(
-            f"would reclaim about {format_bytes(file_summary.unused_bytes)} of {format_bytes(file_summary.file_size_bytes)}",
+            f"would reclaim up to {format_bytes(file_summary.unused_bytes)} of {format_bytes(file_summary.file_size_bytes)}",
             status=manage_log.OutcomeStatus.SKIPPED,
         )
     else:

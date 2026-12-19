@@ -93,6 +93,81 @@ class TestInspectFile_Summary(unittest.TestCase):
         unused_bytes_after = inspect_file.get_file_summary(self.file_path).unused_bytes
         self.assertGreaterEqual(unused_bytes_after - unused_bytes_before, 256 * 4 * 8)
 
+    def test_bookkeeping_alone_is_not_worth_repacking(
+        self,
+    ):
+        file_summary = inspect_file.get_file_summary(self.file_path)
+        self.assertGreater(file_summary.unused_bytes, 0)
+        self.assertFalse(inspect_file.check_repack_is_worthwhile(file_summary))
+
+    def test_removing_most_of_a_large_file_is_worth_repacking(
+        self,
+    ):
+        manage_axes.add_axis(
+            self.file_path,
+            axis=axis_types.Axis(
+                name="position_x",
+                values=numpy.arange(65536.0),
+                metadata=metadata_types.Metadata(
+                    units="code",
+                    latex_label="x",
+                ),
+            ),
+        )
+        for dataset_name in ("slices/density", "slices/pressure"):
+            manage_datasets.add_dataset(
+                self.file_path,
+                dataset_name=dataset_name,
+                axis_names=("position_x", "k"),
+                metadata=metadata_types.Metadata(
+                    units="code",
+                    latex_label=r"\rho",
+                ),
+            )
+            manage_datasets.fill_values(
+                self.file_path,
+                dataset_name=dataset_name,
+                values=numpy.ones((65536, 4)),
+            )
+        manage_datasets.remove_dataset(
+            self.file_path,
+            dataset_name="slices/density",
+        )
+        file_summary = inspect_file.get_file_summary(self.file_path)
+        self.assertTrue(inspect_file.check_repack_is_worthwhile(file_summary))
+
+    def test_axis_summary_carries_value_names_and_empty_range(
+        self,
+    ):
+        manage_axes.add_axis(
+            self.file_path,
+            axis=axis_types.Axis(
+                name="scheme",
+                values=numpy.array([0, 1]),
+                metadata=metadata_types.Metadata(
+                    units="1",
+                    latex_label="scheme",
+                ),
+                value_names=("plm", "ppm"),
+            ),
+        )
+        manage_axes.add_axis(
+            self.file_path,
+            axis=axis_types.Axis(
+                name="time",
+                values=numpy.array([], dtype=numpy.float64),
+                metadata=metadata_types.Metadata(
+                    units="code",
+                    latex_label="t",
+                ),
+            ),
+        )
+        file_summary = inspect_file.get_file_summary(self.file_path)
+        axis_summaries = {_axis_summary.name: _axis_summary for _axis_summary in file_summary.axis_summaries}
+        self.assertEqual(axis_summaries["scheme"].value_names, ("plm", "ppm"))
+        self.assertIsNone(axis_summaries["time"].minimum)
+        self.assertEqual(axis_summaries["time"].length, 0)
+
 
 class TestInspectFile_Detail(unittest.TestCase):
 

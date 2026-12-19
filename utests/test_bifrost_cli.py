@@ -11,12 +11,21 @@ import pathlib
 import tempfile
 import unittest
 
+## third-party
+import numpy
+
 ## personal (remote)
 from huginn import manage_cli, manage_log
 
 ## local
 import build_test_files
-from bifrost import bifrost_cli, manage_datasets
+from bifrost import (
+    axis_types,
+    bifrost_cli,
+    manage_axes,
+    manage_datasets,
+    metadata_types,
+)
 
 ##
 ## === TEST SUITE
@@ -81,6 +90,48 @@ class TestBifrostCli_Commands(unittest.TestCase):
     ):
         output = self._run(["inspect", str(self.file_path), build_test_files.SPECTRUM_NAME])
         self.assertIn("1 of 3 filled", output)
+        self.assertNotIn("description", output)
+
+    def test_inspect_names_values_and_empty_axes(
+        self,
+    ):
+        manage_axes.add_axis(
+            self.file_path,
+            axis=axis_types.Axis(
+                name="scheme",
+                values=numpy.array([0, 1]),
+                metadata=metadata_types.Metadata(
+                    units="1",
+                    latex_label="scheme",
+                ),
+                value_names=("plm", "ppm"),
+            ),
+        )
+        manage_axes.add_axis(
+            self.file_path,
+            axis=axis_types.Axis(
+                name="time",
+                values=numpy.array([], dtype=numpy.float64),
+                metadata=metadata_types.Metadata(
+                    units="code",
+                    latex_label="t",
+                ),
+            ),
+        )
+        manage_datasets.add_dataset(
+            self.file_path,
+            dataset_name="time_series/energy",
+            axis_names=("time", ),
+            metadata=metadata_types.Metadata(
+                units="code",
+                latex_label="E",
+            ),
+        )
+        output = self._run(["inspect", str(self.file_path)])
+        self.assertIn("2 values: plm, ppm", output)
+        self.assertIn("no values yet", output)
+        self.assertIn("no entries yet", output)
+        self.assertIn("too little to be worth repacking", output)
 
     def test_extract_with_every_answer_given_asks_nothing(
         self,

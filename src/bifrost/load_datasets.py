@@ -188,6 +188,10 @@ def _get_slice_inside_range(
             side="right",
         ),
     )
+    if axis.values.size == 0:
+        raise ValueError(
+            f"axis `{axis.name}` is empty, so it holds no values from {axis_range.minimum} to {axis_range.maximum}.",
+        )
     if stop_index <= start_index:
         raise ValueError(
             f"axis `{axis.name}` holds no values from {axis_range.minimum} to {axis_range.maximum};"

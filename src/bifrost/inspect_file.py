@@ -22,19 +22,38 @@ from bifrost import (
 )
 
 ##
+## === CONSTANTS
+## unused space below both is mostly HDF5 bookkeeping, which repacking does not reclaim.
+##
+
+REPACK_MINIMUM_UNUSED_BYTES: int = 1024 * 1024
+REPACK_MINIMUM_UNUSED_FRACTION: float = 0.1
+
+##
 ## === DATA TYPES
 ##
 
 
 @dataclasses.dataclass(frozen=True)
 class AxisSummary:
-    """An axis at a glance: how long it is, the range it spans, and its units."""
+    """
+    An axis at a glance: how long it is, the range it spans, and its units.
+
+    Fields
+    ---
+    - `minimum`, `maximum`:
+        `None` when the axis is empty.
+
+    - `value_names`:
+        The names of its values, for an axis that stands for text.
+    """
 
     name: str
     length: int
-    minimum: float
-    maximum: float
+    minimum: float | None
+    maximum: float | None
     units: str
+    value_names: tuple[str, ...] | None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -57,8 +76,8 @@ class FileSummary:
     Fields
     ---
     - `unused_bytes`:
-        Space left inside the file by removed data, which repacking reclaims; an estimate, since the file also holds
-        a little metadata.
+        The file size less the bytes its axes and datasets take up: space left by removed data, which repacking
+        reclaims, plus HDF5 bookkeeping, which it does not.
     """
 
     file_path: pathlib.Path
@@ -142,6 +161,17 @@ def get_file_summary(
     return file_summary
 
 
+def check_repack_is_worthwhile(
+    file_summary: FileSummary,
+) -> bool:
+    """Return whether the unused space is large enough, in bytes and as a share of the file, to be worth repacking."""
+    unused_fraction = file_summary.unused_bytes / file_summary.file_size_bytes
+    bytes_are_enough = file_summary.unused_bytes >= REPACK_MINIMUM_UNUSED_BYTES
+    fraction_is_enough = unused_fraction >= REPACK_MINIMUM_UNUSED_FRACTION
+    repack_is_worthwhile = bytes_are_enough and fraction_is_enough
+    return repack_is_worthwhile
+
+
 def get_stored_bytes(
     h5_file: h5py.File,
 ) -> int:
@@ -176,12 +206,19 @@ def _summarise_axis(
         h5_file,
         axis_name=axis_name,
     )
+    if axis.values.size == 0:
+        minimum = None
+        maximum = None
+    else:
+        minimum = float(axis.values[0])
+        maximum = float(axis.values[-1])
     axis_summary = AxisSummary(
         name=axis.name,
         length=int(axis.values.size),
-        minimum=float(axis.values[0]),
-        maximum=float(axis.values[-1]),
+        minimum=minimum,
+        maximum=maximum,
         units=axis.metadata.units,
+        value_names=axis.value_names,
     )
     return axis_summary
 
@@ -211,7 +248,7 @@ def _count_filled_entries(
 ) -> int:
     num_filled_entries = sum(
         int(numpy.count_nonzero(~numpy.isnan(h5_dataset[_chunk_slices])))
-        for _chunk_slices in h5_dataset.iter_chunks()
+        for _chunk_slices in _read_layout.get_chunk_slices(h5_dataset)
     )
     return num_filled_entries
 

@@ -96,6 +96,17 @@ def read_values(
     return values
 
 
+def get_chunk_slices(
+    h5_dataset: h5py.Dataset,
+) -> list[tuple[slice, ...]]:
+    """Return the slices of every chunk of `h5_dataset`; none for a dataset without entries, which h5py cannot iterate."""
+    if h5_dataset.size == 0:
+        chunk_slices: list[tuple[slice, ...]] = []
+    else:
+        chunk_slices = list(h5_dataset.iter_chunks())
+    return chunk_slices
+
+
 def get_dataset_names_in_group(
     h5_file: h5py.File,
     *,

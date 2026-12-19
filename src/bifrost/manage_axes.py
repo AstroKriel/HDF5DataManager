@@ -171,9 +171,10 @@ def extend_axis(
     """
     Add new values to an axis; every dataset on the axis grows with it, and its new entries start as gaps.
 
-    Values past the end of the axis only resize the datasets. Values inside its range shift existing entries, which
-    rewrites each dataset on the axis. An axis that carries `value_names` needs one new name per new value; an axis
-    that carries `edges` cannot be extended.
+    Values the axis already holds are skipped, so a writer can extend the axis before every fill. Values past the end
+    of the axis only resize the datasets. Values inside its range shift existing entries, which rewrites each dataset
+    on the axis. An axis that carries `value_names` needs one name per given value, and a value it already holds
+    must keep its name; an axis that carries `edges` cannot be extended.
     """
     with manage_file.open_bifrost_file(
             file_path,
@@ -183,40 +184,41 @@ def extend_axis(
             h5_file,
             axis_name=axis_name,
         )
-        new_values = _as_new_axis_values(
+        cast_values = _as_axis_dtype_values(
             axis=axis,
-            new_values=new_values,
+            values=new_values,
         )
-        merged_axis = _create_merged_axis(
+        _ensure_value_names_fit(
             axis=axis,
-            new_values=new_values,
-            new_value_names=new_value_names,
+            values=cast_values,
+            value_names=new_value_names,
         )
-        values_are_appended = bool(new_values[0] > axis.values[-1])
-        if values_are_appended:
-            _append_axis_values(
-                h5_file,
-                merged_axis=merged_axis,
-            )
-        else:
-            _insert_axis_values(
+        values_to_add, value_names_to_add = _drop_held_values(
+            axis=axis,
+            values=cast_values,
+            value_names=new_value_names,
+        )
+        values_are_new = values_to_add.size > 0
+        if values_are_new:
+            _add_new_axis_values(
                 h5_file,
                 axis=axis,
-                merged_axis=merged_axis,
+                new_values=values_to_add,
+                new_value_names=value_names_to_add,
             )
 
 
-def _as_new_axis_values(
+def _as_axis_dtype_values(
     *,
     axis: axis_types.Axis,
-    new_values: numpy.typing.NDArray[typing.Any],
+    values: numpy.typing.NDArray[typing.Any],
 ) -> numpy.typing.NDArray[typing.Any]:
-    new_values = numpy.asarray(new_values)
-    cast_values = new_values.astype(axis.values.dtype)
+    values = numpy.asarray(values)
+    cast_values = values.astype(axis.values.dtype)
     values_survive_cast = bool(
         numpy.array_equal(
             cast_values,
-            new_values,
+            values,
         ),
     )
     if not values_survive_cast:
@@ -227,12 +229,119 @@ def _as_new_axis_values(
         cast_values,
         axis_name=axis.name,
     )
-    repeated_values = numpy.intersect1d(axis.values, cast_values)
-    if repeated_values.size > 0:
-        raise ValueError(
-            f"axis `{axis.name}` already holds {repeated_values.tolist()}; extending only adds values it does not hold.",
-        )
     return cast_values
+
+
+def _ensure_value_names_fit(
+    *,
+    axis: axis_types.Axis,
+    values: numpy.typing.NDArray[typing.Any],
+    value_names: tuple[str, ...] | None,
+) -> None:
+    axis_has_value_names = axis.value_names is not None
+    value_names_are_given = value_names is not None
+    if axis_has_value_names != value_names_are_given:
+        raise ValueError(
+            f"`new_value_names` must be given exactly when axis `{axis.name}` carries value names.",
+        )
+    if (value_names is not None) and (len(value_names) != values.size):
+        raise ValueError(
+            f"`new_value_names` must hold one name per new value ({values.size}); got {len(value_names)}.",
+        )
+
+
+def _drop_held_values(
+    *,
+    axis: axis_types.Axis,
+    values: numpy.typing.NDArray[typing.Any],
+    value_names: tuple[str, ...] | None,
+) -> tuple[numpy.typing.NDArray[typing.Any], tuple[str, ...] | None]:
+    value_is_held = numpy.isin(values, axis.values)
+    if (axis.value_names is not None) and (value_names is not None):
+        held_value_names = _select_names(
+            value_names=value_names,
+            selection_mask=value_is_held,
+        )
+        _ensure_held_values_keep_their_names(
+            axis_name=axis.name,
+            stored_value_names=dict(
+                zip(
+                    axis.values.tolist(),
+                    axis.value_names,
+                ),
+            ),
+            given_value_names=dict(
+                zip(
+                    values[value_is_held].tolist(),
+                    held_value_names,
+                ),
+            ),
+        )
+        kept_value_names = _select_names(
+            value_names=value_names,
+            selection_mask=~value_is_held,
+        )
+    else:
+        kept_value_names = None
+    kept_values = values[~value_is_held]
+    return kept_values, kept_value_names
+
+
+def _select_names(
+    *,
+    value_names: tuple[str, ...],
+    selection_mask: numpy.typing.NDArray[numpy.bool_],
+) -> tuple[str, ...]:
+    selected_names = tuple(
+        _value_name for _value_name, _is_selected in zip(value_names, selection_mask.tolist()) if _is_selected
+    )
+    return selected_names
+
+
+def _ensure_held_values_keep_their_names(
+    *,
+    axis_name: str,
+    stored_value_names: dict[typing.Any, str],
+    given_value_names: dict[typing.Any, str],
+) -> None:
+    renamed_values = [
+        _value for _value, _value_name in given_value_names.items()
+        if stored_value_names[_value] != _value_name
+    ]
+    values_are_renamed = len(renamed_values) > 0
+    if values_are_renamed:
+        raise ValueError(
+            f"axis `{axis_name}` already holds {renamed_values} under other names; a held value keeps its name.",
+        )
+
+
+def _add_new_axis_values(
+    h5_file: h5py.File,
+    *,
+    axis: axis_types.Axis,
+    new_values: numpy.typing.NDArray[typing.Any],
+    new_value_names: tuple[str, ...] | None,
+) -> None:
+    merged_axis = _create_merged_axis(
+        axis=axis,
+        new_values=new_values,
+        new_value_names=new_value_names,
+    )
+    if axis.values.size == 0:
+        values_are_appended = True
+    else:
+        values_are_appended = bool(new_values[0] > axis.values[-1])
+    if values_are_appended:
+        _append_axis_values(
+            h5_file,
+            merged_axis=merged_axis,
+        )
+    else:
+        _insert_axis_values(
+            h5_file,
+            axis=axis,
+            merged_axis=merged_axis,
+        )
 
 
 def _create_merged_axis(
@@ -244,12 +353,6 @@ def _create_merged_axis(
     if axis.edges is not None:
         raise ValueError(
             f"axis `{axis.name}` carries `edges`, so it cannot be extended; build a new axis instead.",
-        )
-    axis_has_value_names = axis.value_names is not None
-    value_names_are_given = new_value_names is not None
-    if axis_has_value_names != value_names_are_given:
-        raise ValueError(
-            f"`new_value_names` must be given exactly when axis `{axis.name}` carries value names.",
         )
     merged_values = numpy.union1d(axis.values, new_values)
     if (axis.value_names is not None) and (new_value_names is not None):
@@ -279,10 +382,6 @@ def _merge_value_names(
     new_values: numpy.typing.NDArray[typing.Any],
     new_value_names: tuple[str, ...],
 ) -> tuple[str, ...]:
-    if len(new_value_names) != new_values.size:
-        raise ValueError(
-            f"`new_value_names` must hold one name per new value ({new_values.size}); got {len(new_value_names)}.",
-        )
     value_name_lookup = dict(
         zip(
             old_values.tolist(),

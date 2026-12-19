@@ -33,6 +33,34 @@ def write_metadata(
 
 
 ##
+## === RESIZABLE
+##
+
+
+def _create_resizable_h5_dataset(
+    h5_file: h5py.File,
+    *,
+    name: str,
+    shape: tuple[int, ...],
+    dtype: numpy.dtype[typing.Any],
+    fill_value: float | None,
+) -> h5py.Dataset:
+    ## h5py guesses chunk shapes from the shape at creation, so a dimension of length zero is created with length one
+    ## and then shrunk; its chunks match those of a dataset created with its first entry
+    creation_shape = tuple(max(_length, 1) for _length in shape)
+    h5_dataset = h5_file.create_dataset(
+        name,
+        shape=creation_shape,
+        maxshape=tuple(None for _ in shape),
+        chunks=True,
+        dtype=dtype,
+        fillvalue=fill_value,
+    )
+    h5_dataset.resize(shape)
+    return h5_dataset
+
+
+##
 ## === AXES
 ##
 
@@ -43,12 +71,14 @@ def create_h5_axis(
     axis: axis_types.Axis,
 ) -> h5py.Dataset:
     """Write `axis` at the root as a resizable dimension scale, with its metadata."""
-    h5_axis = h5_file.create_dataset(
-        axis.name,
-        data=axis.values,
-        maxshape=(None, ),
-        chunks=True,
+    h5_axis = _create_resizable_h5_dataset(
+        h5_file,
+        name=axis.name,
+        shape=axis.values.shape,
+        dtype=axis.values.dtype,
+        fill_value=None,
     )
+    h5_axis[:] = axis.values
     h5_axis.make_scale(axis.name)
     write_metadata(
         h5_axis,
@@ -85,13 +115,12 @@ def create_h5_dataset(
     dtype: numpy.dtype[typing.Any],
 ) -> h5py.Dataset:
     """Create a resizable dataset filled with NaN, and attach each of its dimensions to its axis."""
-    h5_dataset = h5_file.create_dataset(
-        dataset_name,
+    h5_dataset = _create_resizable_h5_dataset(
+        h5_file,
+        name=dataset_name,
         shape=shape,
-        maxshape=tuple(None for _ in shape),
-        chunks=True,
         dtype=dtype,
-        fillvalue=numpy.nan,
+        fill_value=numpy.nan,
     )
     for dimension_index, axis_name in enumerate(axis_names):
         h5_axis = _read_layout.get_h5_axis(
@@ -108,7 +137,7 @@ def write_values_by_chunk(
     values: numpy.typing.NDArray[typing.Any],
 ) -> None:
     """Write `values` chunk by chunk, skipping chunks that hold only NaN, so gaps stay unstored."""
-    for chunk_slices in h5_dataset.iter_chunks():
+    for chunk_slices in _read_layout.get_chunk_slices(h5_dataset):
         write_block_unless_gaps(
             h5_dataset,
             slices=chunk_slices,
