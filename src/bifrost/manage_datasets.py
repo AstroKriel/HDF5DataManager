@@ -255,6 +255,12 @@ def _ensure_values_fit_selection(
         if not _is_dropped
     ]
     expected_shape = entry_selection.values_shape
+    every_axis_is_dropped = len(expected_shape) == 0
+    if (values.ndim != 0) and every_axis_is_dropped:
+        raise ValueError(
+            f"values for dataset `{dataset_name}` must be a single value (shape ()), since every axis is chosen by"
+            f" one value; got shape {values.shape}.",
+        )
     if values.ndim != len(expected_shape):
         raise ValueError(
             f"values for dataset `{dataset_name}` must have one dimension per axis {selected_axis_names};"
@@ -282,14 +288,61 @@ def _write_selected_entries(
 ) -> None:
     block_values = h5_dataset[entry_selection.block_slices]
     selected_values = block_values[entry_selection.indices_in_block]
-    num_filled_entries = int(numpy.count_nonzero(~numpy.isnan(selected_values)))
-    if (num_filled_entries > 0) and (not overwrite):
+    entry_is_filled = ~numpy.isnan(selected_values)
+    entries_are_filled = bool(numpy.any(entry_is_filled))
+    if entries_are_filled and (not overwrite):
         raise ValueError(
-            f"{num_filled_entries} of the chosen entries of dataset `{str(h5_dataset.name).lstrip('/')}` are already"
-            " filled; pass `overwrite=True` to replace them.",
+            f"dataset `{str(h5_dataset.name).lstrip('/')}` is already filled at"
+            f" {_describe_filled_entries(entry_selection=entry_selection, entry_is_filled=entry_is_filled,)};"
+            " pass `overwrite=True` to replace the filled entries.",
         )
     block_values[entry_selection.indices_in_block] = values.reshape(selected_values.shape)
     h5_dataset[entry_selection.block_slices] = block_values
+
+
+def _describe_filled_entries(
+    *,
+    entry_selection: _select_entries.EntrySelection,
+    entry_is_filled: numpy.typing.NDArray[numpy.bool_],
+) -> str:
+    ## an axis whose every value is filled adds nothing, so a filled spectrum is named by its time alone
+    axis_descriptions: list[str] = []
+    for dimension_index, (axis, index_array) in enumerate(zip(
+            entry_selection.axes,
+            entry_selection.index_arrays,
+    ), ):
+        other_dimensions = tuple(
+            _dimension_index for _dimension_index in range(entry_is_filled.ndim)
+            if _dimension_index != dimension_index
+        )
+        index_is_filled = numpy.any(entry_is_filled, axis=other_dimensions)
+        filled_indices = index_array[index_is_filled]
+        every_value_is_filled = filled_indices.size == axis.values.size
+        if not every_value_is_filled:
+            axis_descriptions.append(
+                f"`{axis.name}` {_format_axis_values(axis=axis, indices=filled_indices,)}",
+            )
+    if len(axis_descriptions) == 0:
+        description = "every chosen entry"
+    else:
+        description = " and ".join(axis_descriptions)
+    return description
+
+
+def _format_axis_values(
+    *,
+    axis: axis_types.Axis,
+    indices: numpy.typing.NDArray[numpy.intp],
+) -> str:
+    if axis.value_names is None:
+        shown_values = axis.values[indices].tolist()
+    else:
+        shown_values = [axis.value_names[_index] for _index in indices.tolist()]
+    if len(shown_values) == 1:
+        values_text = str(shown_values[0])
+    else:
+        values_text = str(shown_values)
+    return values_text
 
 
 def clear_values(

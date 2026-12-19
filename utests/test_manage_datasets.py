@@ -176,6 +176,35 @@ class TestManageDatasets_Fill(unittest.TestCase):
         )
         numpy.testing.assert_array_equal(self._load_values()[1], numpy.zeros(4))
 
+    def test_refused_fill_names_the_filled_time(
+        self,
+    ):
+        with self.assertRaisesRegex(ValueError, "already filled at `time_snapshots` 1.0;"):
+            build_test_files.fill_one_snapshot(
+                self.file_path,
+                time_value=1.0,
+            )
+
+    def test_refused_block_fill_names_each_partly_filled_axis(
+        self,
+    ):
+        manage_datasets.fill_values(
+            self.file_path,
+            dataset_name=build_test_files.SPECTRUM_NAME,
+            axis_values={
+                "time_snapshots": 0.0,
+                "k": 4,
+            },
+            values=numpy.asarray(1.0),
+        )
+        with self.assertRaisesRegex(ValueError, "already filled at `time_snapshots` 0.0 and `k` 4"):
+            manage_datasets.fill_values(
+                self.file_path,
+                dataset_name=build_test_files.SPECTRUM_NAME,
+                axis_values={"time_snapshots": 0.0},
+                values=numpy.ones(4),
+            )
+
     def test_several_axis_values_fill_a_block(
         self,
     ):
@@ -212,6 +241,23 @@ class TestManageDatasets_Fill(unittest.TestCase):
                 dataset_name=build_test_files.SPECTRUM_NAME,
                 axis_values={"time_snapshots": 0.0},
                 values=numpy.ones((1, 4)),
+            )
+
+    def test_one_element_array_for_a_single_entry_is_refused(
+        self,
+    ):
+        with self.assertRaisesRegex(
+                ValueError,
+                "must be a single value \\(shape \\(\\)\\), since every axis",
+        ):
+            manage_datasets.fill_values(
+                self.file_path,
+                dataset_name=build_test_files.SPECTRUM_NAME,
+                axis_values={
+                    "time_snapshots": 0.0,
+                    "k": 1,
+                },
+                values=numpy.array([1.0]),
             )
 
     def test_axis_value_not_stored_is_refused(
