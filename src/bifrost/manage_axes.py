@@ -16,6 +16,7 @@ import numpy.typing
 
 ## local
 from bifrost import (
+    _match_values,
     _read_layout,
     _write_layout,
     axis_types,
@@ -32,13 +33,14 @@ def add_axis(
     file_path: pathlib.Path,
     *,
     axis: axis_types.Axis,
+    value_tolerance: axis_types.ValueTolerance = axis_types.DEFAULT_VALUE_TOLERANCE,
 ) -> None:
     """
     Add a new axis.
 
-    Adding an axis that already exists does nothing when its metadata matches and it already holds every given value,
-    so a writer can add it before every fill even after extending it; anything else, or a name used by a dataset or
-    group, is refused.
+    Adding an axis that already exists does nothing when its metadata matches and it already stores every given value,
+    within `value_tolerance`, so a writer can add it before every fill even after extending it; anything else, or a
+    name used by a dataset or group, is refused.
     """
     with manage_file.open_bifrost_file(
             file_path,
@@ -54,6 +56,7 @@ def add_axis(
                     axis_name=axis.name,
                 ),
                 axis=axis,
+                value_tolerance=value_tolerance,
             )
         elif name_is_taken:
             raise ValueError(
@@ -70,20 +73,35 @@ def _ensure_axis_matches(
     *,
     stored_axis: axis_types.Axis,
     axis: axis_types.Axis,
+    value_tolerance: axis_types.ValueTolerance,
 ) -> None:
-    missing_values = numpy.setdiff1d(axis.values, stored_axis.values)
-    if missing_values.size > 0:
+    value_is_stored = _match_values.get_stored_mask(
+        axis_name=axis.name,
+        axis_values=stored_axis.values,
+        requested_values=axis.values,
+        value_tolerance=value_tolerance,
+    )
+    values_are_stored = bool(numpy.all(value_is_stored))
+    if not values_are_stored:
         raise ValueError(
-            f"axis `{axis.name}` already exists without {missing_values.tolist()}; call `extend_axis` if they are"
-            " intended.",
+            f"axis `{axis.name}` already exists without {axis.values[~value_is_stored].tolist()}; call `extend_axis` if"
+            " they are intended.",
         )
     stored_settings = {
         **dataclasses.asdict(stored_axis.metadata),
-        "dtype": stored_axis.values.dtype,
-        "edges": _get_edge_list(stored_axis),
-        "value_names": _get_value_names_at(
+        "dtype":
+        stored_axis.values.dtype,
+        "edges":
+        _get_edge_list(stored_axis),
+        "value_names":
+        _get_value_names_at(
             stored_axis,
-            values=axis.values,
+            indices=_match_values.get_matching_indices(
+                axis_name=axis.name,
+                axis_values=stored_axis.values,
+                requested_values=axis.values,
+                value_tolerance=value_tolerance,
+            ),
         ),
     }
     given_settings = {
@@ -112,18 +130,12 @@ def _get_edge_list(
 def _get_value_names_at(
     axis: axis_types.Axis,
     *,
-    values: numpy.typing.NDArray[typing.Any],
+    indices: numpy.typing.NDArray[numpy.intp],
 ) -> tuple[str, ...] | None:
     if axis.value_names is None:
         value_names = None
     else:
-        value_name_lookup = dict(
-            zip(
-                axis.values.tolist(),
-                axis.value_names,
-            ),
-        )
-        value_names = tuple(value_name_lookup[_value] for _value in values.tolist())
+        value_names = tuple(axis.value_names[_index] for _index in indices.tolist())
     return value_names
 
 
@@ -167,14 +179,15 @@ def extend_axis(
     axis_name: str,
     new_values: numpy.typing.NDArray[typing.Any],
     new_value_names: tuple[str, ...] | None = None,
+    value_tolerance: axis_types.ValueTolerance = axis_types.DEFAULT_VALUE_TOLERANCE,
 ) -> None:
     """
     Add new values to an axis; every dataset on the axis grows with it, and its new entries start as gaps.
 
-    Values the axis already holds are skipped, so a writer can extend the axis before every fill. Values past the end
-    of the axis only resize the datasets. Values inside its range shift existing entries, which rewrites each dataset
-    on the axis. An axis that carries `value_names` needs one name per given value, and a value it already holds
-    must keep its name; an axis that carries `edges` cannot be extended.
+    Values the axis already stores, within `value_tolerance`, are skipped, so a writer can extend the axis before
+    every fill. Values past the end of the axis only resize the datasets. Values inside its range shift existing
+    entries, which rewrites each dataset on the axis. An axis that carries `value_names` needs one name per given
+    value, and a value it already stores must keep its name; an axis that carries `edges` cannot be extended.
     """
     with manage_file.open_bifrost_file(
             file_path,
@@ -193,10 +206,11 @@ def extend_axis(
             values=cast_values,
             value_names=new_value_names,
         )
-        values_to_add, value_names_to_add = _drop_held_values(
+        values_to_add, value_names_to_add = _drop_stored_values(
             axis=axis,
             values=cast_values,
             value_names=new_value_names,
+            value_tolerance=value_tolerance,
         )
         values_are_new = values_to_add.size > 0
         if values_are_new:
@@ -250,40 +264,42 @@ def _ensure_value_names_fit(
         )
 
 
-def _drop_held_values(
+def _drop_stored_values(
     *,
     axis: axis_types.Axis,
     values: numpy.typing.NDArray[typing.Any],
     value_names: tuple[str, ...] | None,
+    value_tolerance: axis_types.ValueTolerance,
 ) -> tuple[numpy.typing.NDArray[typing.Any], tuple[str, ...] | None]:
-    value_is_held = numpy.isin(values, axis.values)
+    value_is_stored = _match_values.get_stored_mask(
+        axis_name=axis.name,
+        axis_values=axis.values,
+        requested_values=values,
+        value_tolerance=value_tolerance,
+    )
     if (axis.value_names is not None) and (value_names is not None):
-        held_value_names = _select_names(
-            value_names=value_names,
-            selection_mask=value_is_held,
-        )
-        _ensure_held_values_keep_their_names(
+        stored_indices = _match_values.get_matching_indices(
             axis_name=axis.name,
-            stored_value_names=dict(
-                zip(
-                    axis.values.tolist(),
-                    axis.value_names,
-                ),
-            ),
-            given_value_names=dict(
-                zip(
-                    values[value_is_held].tolist(),
-                    held_value_names,
-                ),
+            axis_values=axis.values,
+            requested_values=values[value_is_stored],
+            value_tolerance=value_tolerance,
+        )
+        _ensure_stored_values_keep_their_names(
+            axis_name=axis.name,
+            stored_values=values[value_is_stored],
+            stored_value_names=tuple(axis.value_names[_index] for _index in stored_indices.tolist()),
+            given_value_names=_select_names(
+                value_names=value_names,
+                selection_mask=value_is_stored,
             ),
         )
         kept_value_names = _select_names(
             value_names=value_names,
-            selection_mask=~value_is_held,
+            selection_mask=~value_is_stored,
         )
     else:
         kept_value_names = None
-    kept_values = values[~value_is_held]
+    kept_values = values[~value_is_stored]
     return kept_values, kept_value_names
 
 
@@ -298,20 +314,21 @@ def _select_names(
     return selected_names
 
 
-def _ensure_held_values_keep_their_names(
+def _ensure_stored_values_keep_their_names(
     *,
     axis_name: str,
-    stored_value_names: dict[typing.Any, str],
-    given_value_names: dict[typing.Any, str],
+    stored_values: numpy.typing.NDArray[typing.Any],
+    stored_value_names: tuple[str, ...],
+    given_value_names: tuple[str, ...],
 ) -> None:
     renamed_values = [
-        _value for _value, _value_name in given_value_names.items()
-        if stored_value_names[_value] != _value_name
+        _value for _value, _stored_name, _given_name in
+        zip(stored_values.tolist(), stored_value_names, given_value_names) if _stored_name != _given_name
     ]
     values_are_renamed = len(renamed_values) > 0
     if values_are_renamed:
         raise ValueError(
-            f"axis `{axis_name}` already holds {renamed_values} under other names; a held value keeps its name.",
+            f"axis `{axis_name}` already stores {renamed_values} under other names; a stored value keeps its name.",
         )
 
 
@@ -544,8 +561,13 @@ def remove_axis_values(
     *,
     axis_name: str,
     values: numpy.typing.NDArray[typing.Any],
+    value_tolerance: axis_types.ValueTolerance = axis_types.DEFAULT_VALUE_TOLERANCE,
 ) -> None:
-    """Remove entries from an axis; every dataset on the axis loses the same entries and is rewritten."""
+    """
+    Remove entries from an axis; every dataset on the axis loses the same entries and is rewritten.
+
+    Each of `values` must match a stored value within `value_tolerance`.
+    """
     with manage_file.open_bifrost_file(
             file_path,
             file_mode=manage_file.FileModes.WRITE,
@@ -556,7 +578,8 @@ def remove_axis_values(
         )
         kept_mask = _get_kept_mask(
             axis=axis,
-            values=numpy.asarray(values),
+            values=numpy.atleast_1d(numpy.asarray(values)),
+            value_tolerance=value_tolerance,
         )
         kept_axis = _create_kept_axis(
             axis=axis,
@@ -582,11 +605,16 @@ def _get_kept_mask(
     *,
     axis: axis_types.Axis,
     values: numpy.typing.NDArray[typing.Any],
+    value_tolerance: axis_types.ValueTolerance,
 ) -> numpy.typing.NDArray[numpy.bool_]:
-    missing_values = numpy.setdiff1d(values, axis.values)
-    if missing_values.size > 0:
-        raise ValueError(f"axis `{axis.name}` does not hold {missing_values.tolist()}.")
-    kept_mask = ~numpy.isin(axis.values, values)
+    removed_indices = _match_values.get_matching_indices(
+        axis_name=axis.name,
+        axis_values=axis.values,
+        requested_values=values,
+        value_tolerance=value_tolerance,
+    )
+    kept_mask = numpy.ones(axis.values.size, dtype=bool)
+    kept_mask[removed_indices] = False
     values_are_kept = bool(numpy.any(kept_mask))
     if not values_are_kept:
         raise ValueError(

@@ -104,8 +104,8 @@ class AxisRange:
     """
     The entries of an axis from `minimum` to `maximum`, both included.
 
-    The bounds compare exactly against the stored axis values, so a bound meant to include an entry should sit
-    slightly outside it: `maximum=2.0` leaves out a stored `2.0000000000000004`.
+    Each bound also includes a stored value within the `ValueTolerance` it is used with, so `maximum=0.3` includes a
+    stored `0.30000000000000004`.
     """
 
     minimum: float
@@ -123,5 +123,39 @@ class AxisRange:
         if self.minimum > self.maximum:
             raise ValueError(f"`minimum` must not be above `maximum`; got {self.minimum} and {self.maximum}.")
 
+
+@dataclasses.dataclass(frozen=True)
+class ValueTolerance:
+    """
+    How close a requested axis value must be to a stored one to match it: within `absolute` plus `relative` times
+    the size of the stored value. A request within tolerance of two stored values is refused as ambiguous.
+    """
+
+    absolute: float = 0.0
+    relative: float = 0.0
+
+    def __post_init__(
+        self,
+    ) -> None:
+        for field_name, field_value in (("absolute", self.absolute), ("relative", self.relative)):
+            field_is_valid = bool(numpy.isfinite(field_value)) and (field_value >= 0.0)
+            if not field_is_valid:
+                raise ValueError(f"`{field_name}` must be finite and at least 0; got {field_value}.")
+
+    def get_allowed_difference(
+        self,
+        *,
+        reference_value: float,
+    ) -> float:
+        allowed_difference = self.absolute + self.relative * abs(reference_value)
+        return allowed_difference
+
+
+##
+## === CONSTANTS
+##
+
+## absorbs float64 round-off, such as `0.1 * 3` stored as `0.30000000000000004`
+DEFAULT_VALUE_TOLERANCE: ValueTolerance = ValueTolerance(relative=1e-12)
 
 ## } MODULE

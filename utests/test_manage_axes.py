@@ -107,7 +107,7 @@ class TestManageAxes_Add(unittest.TestCase):
                 units="cm",
             )
 
-    def test_repeat_with_a_value_not_held_is_refused(
+    def test_repeat_with_a_value_not_stored_is_refused(
         self,
     ):
         with self.assertRaisesRegex(ValueError, "already exists without \\[5\\]"):
@@ -221,7 +221,7 @@ class TestManageAxes_Extend(unittest.TestCase):
         numpy.testing.assert_array_equal(spectrum.values[2], [1.0, 2.0, 3.0, 4.0])
         self.assertTrue(bool(numpy.all(numpy.isnan(spectrum.values[1]))))
 
-    def test_values_already_held_are_skipped(
+    def test_values_already_stored_are_skipped(
         self,
     ):
         manage_axes.extend_axis(
@@ -233,7 +233,7 @@ class TestManageAxes_Extend(unittest.TestCase):
         numpy.testing.assert_array_equal(spectrum.axes[0].values, [0.0, 1.0, 2.0, 3.0])
         numpy.testing.assert_array_equal(spectrum.values[1], [1.0, 2.0, 3.0, 4.0])
 
-    def test_extending_with_only_held_values_does_nothing(
+    def test_extending_with_only_stored_values_does_nothing(
         self,
     ):
         manage_axes.extend_axis(

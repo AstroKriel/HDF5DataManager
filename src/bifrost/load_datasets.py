@@ -18,6 +18,7 @@ import numpy.typing
 ## local
 from bifrost import (
     _read_layout,
+    _select_entries,
     axis_types,
     manage_file,
     metadata_types,
@@ -39,13 +40,49 @@ class LoadedDataset:
         In the dtype stored on disk; gaps are NaN.
 
     - `axes`:
-        One axis per dimension of `values`, in dimension order, trimmed to the loaded range.
+        One axis per dimension of `values`, in dimension order, holding only the loaded entries; a dimension chosen
+        by a single value has no axis, since `values` has no such dimension.
     """
 
     name: str
     values: numpy.typing.NDArray[typing.Any]
     axes: tuple[axis_types.Axis, ...]
     metadata: metadata_types.Metadata
+
+
+@dataclasses.dataclass(frozen=True)
+class LoadedGroup:
+    """
+    The datasets of a group read from a file, each as in `load_dataset`.
+
+    Fields
+    ---
+    - `loaded_datasets`:
+        Every dataset in the group and the groups below it, sorted by full name.
+    """
+
+    name: str
+    loaded_datasets: tuple[LoadedDataset, ...]
+
+    def get_dataset(
+        self,
+        dataset_name: str,
+    ) -> LoadedDataset:
+        """Return the dataset named `dataset_name` within the group, such as `bin_centers` for `<group>/bin_centers`."""
+        full_dataset_name = f"{self.name}/{dataset_name}"
+        matching_datasets = [
+            _loaded_dataset for _loaded_dataset in self.loaded_datasets
+            if _loaded_dataset.name == full_dataset_name
+        ]
+        if len(matching_datasets) == 0:
+            dataset_names_in_group = [
+                _loaded_dataset.name.removeprefix(f"{self.name}/") for _loaded_dataset in self.loaded_datasets
+            ]
+            raise KeyError(
+                f"group `{self.name}` holds no dataset `{dataset_name}`; it holds {dataset_names_in_group}.",
+            )
+        (loaded_dataset, ) = matching_datasets
+        return loaded_dataset
 
 
 ##
@@ -57,9 +94,17 @@ def load_dataset(
     file_path: pathlib.Path,
     *,
     dataset_name: str,
+    axis_values: collections.abc.Mapping[str, typing.Any] | None = None,
     axis_ranges: collections.abc.Mapping[str, axis_types.AxisRange] | None = None,
+    value_tolerance: axis_types.ValueTolerance = axis_types.DEFAULT_VALUE_TOLERANCE,
 ) -> LoadedDataset:
-    """Read a dataset, or the part of it inside `axis_ranges`; only that part is read from disk."""
+    """
+    Read a dataset, or the part of it chosen along its axes; only that part is read from disk.
+
+    `axis_values` chooses entries as in `fill_values`: a single value drops that dimension, and a 1D sequence keeps
+    it. `axis_ranges` chooses a span of an axis, both ends included. Values and range ends match the stored values
+    within `value_tolerance`.
+    """
     with manage_file.open_bifrost_file(
             file_path,
             file_mode=manage_file.FileModes.READ,
@@ -67,7 +112,9 @@ def load_dataset(
         loaded_dataset = _read_dataset(
             h5_file,
             dataset_name=dataset_name,
-            axis_ranges=as_axis_ranges(axis_ranges),
+            axis_values=_select_entries.as_axis_values(axis_values),
+            axis_ranges=_select_entries.as_axis_ranges(axis_ranges),
+            value_tolerance=value_tolerance,
         )
     return loaded_dataset
 
@@ -76,9 +123,11 @@ def load_group(
     file_path: pathlib.Path,
     *,
     group_name: str,
+    axis_values: collections.abc.Mapping[str, typing.Any] | None = None,
     axis_ranges: collections.abc.Mapping[str, axis_types.AxisRange] | None = None,
-) -> dict[str, LoadedDataset]:
-    """Read every dataset in a group and the groups below it, each as in `load_dataset`, keyed by full name."""
+    value_tolerance: axis_types.ValueTolerance = axis_types.DEFAULT_VALUE_TOLERANCE,
+) -> LoadedGroup:
+    """Read every dataset in a group and the groups below it, each chosen along its axes as in `load_dataset`."""
     with manage_file.open_bifrost_file(
             file_path,
             file_mode=manage_file.FileModes.READ,
@@ -87,142 +136,60 @@ def load_group(
             h5_file,
             group_name=group_name,
         )
-        loaded_datasets = {
-            _dataset_name:
+        loaded_datasets = tuple(
             _read_dataset(
                 h5_file,
                 dataset_name=_dataset_name,
-                axis_ranges=as_axis_ranges(axis_ranges),
-            )
-            for _dataset_name in dataset_names
-        }
-    return loaded_datasets
-
-
-def as_axis_ranges(
-    axis_ranges: collections.abc.Mapping[str, axis_types.AxisRange] | None,
-) -> collections.abc.Mapping[str, axis_types.AxisRange]:
-    """Return `axis_ranges`, or an empty mapping for `None`, meaning every axis in full."""
-    if axis_ranges is None:
-        resolved_axis_ranges: collections.abc.Mapping[str, axis_types.AxisRange] = {}
-    else:
-        resolved_axis_ranges = axis_ranges
-    return resolved_axis_ranges
+                axis_values=_select_entries.as_axis_values(axis_values),
+                axis_ranges=_select_entries.as_axis_ranges(axis_ranges),
+                value_tolerance=value_tolerance,
+            ) for _dataset_name in sorted(dataset_names)
+        )
+    loaded_group = LoadedGroup(
+        name=group_name.strip("/"),
+        loaded_datasets=loaded_datasets,
+    )
+    return loaded_group
 
 
 def _read_dataset(
     h5_file: h5py.File,
     *,
     dataset_name: str,
+    axis_values: collections.abc.Mapping[str, typing.Any],
     axis_ranges: collections.abc.Mapping[str, axis_types.AxisRange],
+    value_tolerance: axis_types.ValueTolerance,
 ) -> LoadedDataset:
     h5_dataset = _read_layout.get_h5_dataset(
         h5_file,
         dataset_name=dataset_name,
     )
-    axis_names = _read_layout.get_dataset_axis_names(h5_dataset)
-    unknown_axis_names = [_axis_name for _axis_name in axis_ranges if _axis_name not in axis_names]
-    if len(unknown_axis_names) > 0:
-        raise KeyError(
-            f"dataset `{dataset_name}` has no axes {unknown_axis_names}; its axes are {list(axis_names)}.",
-        )
-    axes = [_read_layout.read_axis(
+    entry_selection = _select_entries.select_entries(
         h5_file,
-        axis_name=_axis_name,
-    ) for _axis_name in axis_names]
-    range_slices = tuple(get_range_slice(
-        _axis,
-        axis_range=axis_ranges.get(_axis.name),
-    ) for _axis in axes)
+        h5_dataset=h5_dataset,
+        axis_values=axis_values,
+        axis_ranges=axis_ranges,
+        value_tolerance=value_tolerance,
+    )
+    loaded_axes = tuple(
+        _select_entries.select_axis_entries(
+            _axis,
+            indices=_index_array,
+        )
+        for _axis, _index_array, _is_dropped in
+        zip(entry_selection.axes, entry_selection.index_arrays, entry_selection.dimension_is_dropped)
+        if not _is_dropped
+    )
     loaded_dataset = LoadedDataset(
         name=dataset_name,
-        values=h5_dataset[range_slices],
-        axes=tuple(
-            trim_axis(
-                _axis,
-                range_slice=_range_slice,
-            ) for _axis, _range_slice in zip(axes, range_slices)
+        values=_select_entries.read_selected_values(
+            h5_dataset,
+            entry_selection=entry_selection,
         ),
+        axes=loaded_axes,
         metadata=_read_layout.read_metadata(h5_dataset),
     )
     return loaded_dataset
-
-
-##
-## === AXIS RANGES
-##
-
-
-def get_range_slice(
-    axis: axis_types.Axis,
-    *,
-    axis_range: axis_types.AxisRange | None,
-) -> slice:
-    """Return the slice of `axis` inside `axis_range`, both ends included; the whole axis when it is `None`."""
-    if axis_range is None:
-        range_slice = slice(0, axis.values.size)
-    else:
-        range_slice = _get_slice_inside_range(
-            axis,
-            axis_range=axis_range,
-        )
-    return range_slice
-
-
-def _get_slice_inside_range(
-    axis: axis_types.Axis,
-    *,
-    axis_range: axis_types.AxisRange,
-) -> slice:
-    start_index = int(
-        numpy.searchsorted(
-            axis.values,
-            axis_range.minimum,
-            side="left",
-        ),
-    )
-    stop_index = int(
-        numpy.searchsorted(
-            axis.values,
-            axis_range.maximum,
-            side="right",
-        ),
-    )
-    if axis.values.size == 0:
-        raise ValueError(
-            f"axis `{axis.name}` is empty, so it holds no values from {axis_range.minimum} to {axis_range.maximum}.",
-        )
-    if stop_index <= start_index:
-        raise ValueError(
-            f"axis `{axis.name}` holds no values from {axis_range.minimum} to {axis_range.maximum};"
-            f" it spans {axis.values[0]} to {axis.values[-1]}.",
-        )
-    range_slice = slice(start_index, stop_index)
-    return range_slice
-
-
-def trim_axis(
-    axis: axis_types.Axis,
-    *,
-    range_slice: slice,
-) -> axis_types.Axis:
-    """Return the part of `axis` inside `range_slice`, with its edges and value names trimmed to match."""
-    if axis.edges is not None:
-        trimmed_edges = axis.edges[range_slice.start:range_slice.stop + 1]
-    else:
-        trimmed_edges = None
-    if axis.value_names is not None:
-        trimmed_value_names = axis.value_names[range_slice]
-    else:
-        trimmed_value_names = None
-    trimmed_axis = axis_types.Axis(
-        name=axis.name,
-        values=axis.values[range_slice],
-        metadata=axis.metadata,
-        edges=trimmed_edges,
-        value_names=trimmed_value_names,
-    )
-    return trimmed_axis
 
 
 ## } MODULE

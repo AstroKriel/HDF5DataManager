@@ -11,7 +11,7 @@ uv sync
 
 ## Usage
 
-From Python, build a file with `manage_file`, `manage_axes` and `manage_datasets`, describing each axis and dataset with a `metadata_types.Metadata`, then read it back with `load_datasets`, optionally keeping only a range along each axis.
+From Python, build a file with `manage_file`, `manage_axes` and `manage_datasets`, describing each axis and dataset with a `metadata_types.Metadata`, then read it back with `load_datasets`, optionally choosing single values or ranges along each axis. Requested axis values match the stored ones to within float round-off, so a time computed as `0.1 * 3` finds the snapshot at `0.3`.
 
 The `bifrost` command looks inside a file and copies parts of it:
 

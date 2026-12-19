@@ -338,14 +338,13 @@ def _format_axis_coverage(
     axis_coverage: inspect_file.AxisCoverage,
 ) -> str:
     filled_text = f"{axis_coverage.num_filled_entries} of {axis_coverage.length} filled"
-    if len(axis_coverage.missing_ranges) == 0:
+    if len(axis_coverage.gap_ranges) == 0:
         coverage_text = filled_text
     else:
-        missing_text = ", ".join(
-            f"{format_number(_start)} to {format_number(_stop)}"
-            for _start, _stop in axis_coverage.missing_ranges
+        gap_text = ", ".join(
+            f"{format_number(_start)} to {format_number(_stop)}" for _start, _stop in axis_coverage.gap_ranges
         )
-        coverage_text = f"{filled_text}; missing {missing_text}"
+        coverage_text = f"{filled_text}; gaps {gap_text}"
     return coverage_text
 
 

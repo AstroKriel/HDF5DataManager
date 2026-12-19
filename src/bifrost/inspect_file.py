@@ -58,7 +58,7 @@ class AxisSummary:
 
 @dataclasses.dataclass(frozen=True)
 class DatasetSummary:
-    """A dataset at a glance: its shape in named axes, its units, and how many of its entries hold values."""
+    """A dataset at a glance: its shape in named axes, its units, and how many of its entries are filled."""
 
     name: str
     axis_names: tuple[str, ...]
@@ -90,12 +90,12 @@ class FileSummary:
 
 @dataclasses.dataclass(frozen=True)
 class AxisCoverage:
-    """Along one axis of a dataset: how many entries hold any value, and the axis ranges that hold none."""
+    """Along one axis of a dataset: how many entries are filled, and the axis ranges that are gaps."""
 
     axis_name: str
     length: int
     num_filled_entries: int
-    missing_ranges: tuple[tuple[float, float], ...]
+    gap_ranges: tuple[tuple[float, float], ...]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -106,7 +106,7 @@ class DatasetDetail:
     Fields
     ---
     - `minimum`, `maximum`, `mean`, `median`:
-        Over the entries that hold values; `None` when every entry is a gap.
+        Over the filled entries; `None` when every entry is a gap.
     """
 
     dataset_summary: DatasetSummary
@@ -263,7 +263,7 @@ def get_dataset_detail(
     *,
     dataset_name: str,
 ) -> DatasetDetail:
-    """Describe one dataset: its metadata, a summary of its values, and which entries along each axis hold values."""
+    """Describe one dataset: its metadata, a summary of its values, and which entries along each axis are filled."""
     with manage_file.open_bifrost_file(
             file_path,
             file_mode=manage_file.FileModes.READ,
@@ -341,7 +341,7 @@ def _get_axis_coverage(
         axis_name=axis_name,
         length=int(axis_values.size),
         num_filled_entries=int(numpy.count_nonzero(entry_is_filled)),
-        missing_ranges=_find_missing_ranges(
+        gap_ranges=_find_gap_ranges(
             entry_is_filled=entry_is_filled,
             axis_values=axis_values,
         ),
@@ -349,24 +349,22 @@ def _get_axis_coverage(
     return axis_coverage
 
 
-def _find_missing_ranges(
+def _find_gap_ranges(
     *,
     entry_is_filled: numpy.typing.NDArray[numpy.bool_],
     axis_values: numpy.typing.NDArray[typing.Any],
 ) -> tuple[tuple[float, float], ...]:
-    missing_ranges: list[tuple[float, float]] = []
+    gap_ranges: list[tuple[float, float]] = []
     range_start_index: int | None = None
     for entry_index, is_filled in enumerate(entry_is_filled.tolist()):
         if (not is_filled) and (range_start_index is None):
             range_start_index = entry_index
         elif is_filled and (range_start_index is not None):
-            missing_ranges.append(
-                (float(axis_values[range_start_index]), float(axis_values[entry_index - 1])),
-            )
+            gap_ranges.append((float(axis_values[range_start_index]), float(axis_values[entry_index - 1])))
             range_start_index = None
     if range_start_index is not None:
-        missing_ranges.append((float(axis_values[range_start_index]), float(axis_values[-1])))
-    return tuple(missing_ranges)
+        gap_ranges.append((float(axis_values[range_start_index]), float(axis_values[-1])))
+    return tuple(gap_ranges)
 
 
 ## } MODULE

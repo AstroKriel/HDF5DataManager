@@ -13,14 +13,16 @@ import shutil
 
 ## third-party
 import h5py
+import numpy
 
 ## local
 from bifrost import (
+    _match_values,
     _read_layout,
+    _select_entries,
     _write_layout,
     axis_types,
     inspect_file,
-    load_datasets,
     manage_file,
 )
 
@@ -48,13 +50,15 @@ def extract_datasets(
     output_path: pathlib.Path,
     names: collections.abc.Sequence[str],
     axis_ranges: collections.abc.Mapping[str, axis_types.AxisRange] | None = None,
+    value_tolerance: axis_types.ValueTolerance = axis_types.DEFAULT_VALUE_TOLERANCE,
 ) -> None:
     """
     Write a new, standalone file holding only the chosen datasets and the axes they use.
 
     Each of `names` is a dataset or a group, which brings every dataset below it. `axis_ranges` trims the named axes,
-    and every chosen dataset on them, to the entries inside each range. The new file is written next to `output_path`
-    and only moved into place once complete; an existing file at `output_path` is refused.
+    and every chosen dataset on them, to the entries inside each range, whose ends match the stored values within
+    `value_tolerance`. The new file is written next to `output_path` and only moved into place once complete; an
+    existing file at `output_path` is refused.
     """
     file_path = pathlib.Path(file_path)
     output_path = pathlib.Path(output_path)
@@ -79,7 +83,8 @@ def extract_datasets(
             output_path=output_path,
             axis_names=axis_names,
             dataset_names=dataset_names,
-            axis_ranges=load_datasets.as_axis_ranges(axis_ranges),
+            axis_ranges=_select_entries.as_axis_ranges(axis_ranges),
+            value_tolerance=value_tolerance,
         )
     os.replace(partial_path, output_path)
 
@@ -152,6 +157,7 @@ def repack_file(
             axis_names=_read_layout.get_axis_names(h5_file),
             dataset_names=_read_layout.get_dataset_names(h5_file),
             axis_ranges={},
+            value_tolerance=axis_types.DEFAULT_VALUE_TOLERANCE,
         )
     os.replace(partial_path, file_path)
     repack_result = RepackResult(
@@ -187,6 +193,23 @@ def ensure_enough_free_space(
         )
 
 
+def _get_copied_slice(
+    axis: axis_types.Axis,
+    *,
+    axis_range: axis_types.AxisRange | None,
+    value_tolerance: axis_types.ValueTolerance,
+) -> slice:
+    if axis_range is None:
+        copied_slice = slice(0, axis.values.size)
+    else:
+        copied_slice = _match_values.get_range_slice(
+            axis,
+            axis_range=axis_range,
+            value_tolerance=value_tolerance,
+        )
+    return copied_slice
+
+
 def _write_partial_copy(
     h5_file: h5py.File,
     *,
@@ -194,6 +217,7 @@ def _write_partial_copy(
     axis_names: list[str],
     dataset_names: list[str],
     axis_ranges: collections.abc.Mapping[str, axis_types.AxisRange],
+    value_tolerance: axis_types.ValueTolerance,
 ) -> pathlib.Path:
     """Write the copy next to `output_path` and return its path; a failure removes the partial copy."""
     ensure_enough_free_space(
@@ -212,6 +236,7 @@ def _write_partial_copy(
                 axis_names=axis_names,
                 dataset_names=dataset_names,
                 axis_ranges=axis_ranges,
+                value_tolerance=value_tolerance,
             )
     except BaseException:
         partial_path.unlink(missing_ok=True)
@@ -226,6 +251,7 @@ def _copy_file_contents(
     axis_names: list[str],
     dataset_names: list[str],
     axis_ranges: collections.abc.Mapping[str, axis_types.AxisRange],
+    value_tolerance: axis_types.ValueTolerance,
 ) -> None:
     for attribute_name, attribute_value in h5_file.attrs.items():
         new_h5_file.attrs[attribute_name] = attribute_value
@@ -235,15 +261,16 @@ def _copy_file_contents(
             h5_file,
             axis_name=axis_name,
         )
-        range_slices[axis_name] = load_datasets.get_range_slice(
+        range_slices[axis_name] = _get_copied_slice(
             axis,
             axis_range=axis_ranges.get(axis_name),
+            value_tolerance=value_tolerance,
         )
         _write_layout.create_h5_axis(
             new_h5_file,
-            axis=load_datasets.trim_axis(
+            axis=_select_entries.select_axis_entries(
                 axis,
-                range_slice=range_slices[axis_name],
+                indices=numpy.arange(range_slices[axis_name].start, range_slices[axis_name].stop),
             ),
         )
     for dataset_name in dataset_names:

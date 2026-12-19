@@ -205,8 +205,8 @@ class TestInspectFile_Detail(unittest.TestCase):
         self.assertEqual(dataset_detail.median, 2.5)
         time_coverage, k_coverage = dataset_detail.axis_coverages
         self.assertEqual(time_coverage.num_filled_entries, 2)
-        self.assertEqual(time_coverage.missing_ranges, ((0.0, 0.0), (2.0, 3.0)))
-        self.assertEqual(k_coverage.missing_ranges, ())
+        self.assertEqual(time_coverage.gap_ranges, ((0.0, 0.0), (2.0, 3.0)))
+        self.assertEqual(k_coverage.gap_ranges, ())
 
     def test_empty_dataset_has_no_value_summary(
         self,

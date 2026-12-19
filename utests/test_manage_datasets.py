@@ -158,7 +158,7 @@ class TestManageDatasets_Fill(unittest.TestCase):
             dataset_name=build_test_files.SPECTRUM_NAME,
         ).values
 
-    def test_filling_held_entries_needs_overwrite(
+    def test_filling_filled_entries_needs_overwrite(
         self,
     ):
         with self.assertRaises(ValueError):
@@ -214,7 +214,7 @@ class TestManageDatasets_Fill(unittest.TestCase):
                 values=numpy.ones((1, 4)),
             )
 
-    def test_axis_value_not_held_is_refused(
+    def test_axis_value_not_stored_is_refused(
         self,
     ):
         with self.assertRaises(ValueError):

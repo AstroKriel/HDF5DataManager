@@ -20,6 +20,7 @@ from bifrost import (
     _read_layout,
     _select_entries,
     _write_layout,
+    axis_types,
     layout_rules,
     manage_file,
     metadata_types,
@@ -198,13 +199,14 @@ def fill_values(
     values: numpy.typing.NDArray[typing.Any],
     axis_values: collections.abc.Mapping[str, typing.Any] | None = None,
     overwrite: bool = False,
+    value_tolerance: axis_types.ValueTolerance = axis_types.DEFAULT_VALUE_TOLERANCE,
 ) -> None:
     """
     Write values into a dataset at existing axis entries; values are stored in the dtype of the dataset.
 
-    `axis_values` maps an axis of the dataset to a single value (which drops that dimension from `values`) or to a 1D
-    sequence of values; axes not named are covered in full. Entries that already hold values are only replaced with
-    `overwrite=True`.
+    `axis_values` maps an axis of the dataset to a single value (which drops that dimension from `values`) or to an
+    increasing 1D sequence of values, each matching a stored value within `value_tolerance`; axes not named are
+    covered in full. Entries that are already filled are only replaced with `overwrite=True`.
     """
     values = numpy.asarray(values)
     layout_rules.ensure_finite_values(
@@ -222,7 +224,9 @@ def fill_values(
         entry_selection = _select_entries.select_entries(
             h5_file,
             h5_dataset=h5_dataset,
-            axis_values=_as_axis_values(axis_values),
+            axis_values=_select_entries.as_axis_values(axis_values),
+            axis_ranges={},
+            value_tolerance=value_tolerance,
         )
         _ensure_values_fit_selection(
             dataset_name=dataset_name,
@@ -281,8 +285,8 @@ def _write_selected_entries(
     num_filled_entries = int(numpy.count_nonzero(~numpy.isnan(selected_values)))
     if (num_filled_entries > 0) and (not overwrite):
         raise ValueError(
-            f"{num_filled_entries} of the chosen entries of dataset `{str(h5_dataset.name).lstrip('/')}` already hold"
-            " values; pass `overwrite=True` to replace them.",
+            f"{num_filled_entries} of the chosen entries of dataset `{str(h5_dataset.name).lstrip('/')}` are already"
+            " filled; pass `overwrite=True` to replace them.",
         )
     block_values[entry_selection.indices_in_block] = values.reshape(selected_values.shape)
     h5_dataset[entry_selection.block_slices] = block_values
@@ -293,6 +297,7 @@ def clear_values(
     *,
     dataset_name: str,
     axis_values: collections.abc.Mapping[str, typing.Any],
+    value_tolerance: axis_types.ValueTolerance = axis_types.DEFAULT_VALUE_TOLERANCE,
 ) -> None:
     """Turn the chosen entries of a dataset back into gaps; `axis_values` chooses them as in `fill_values`."""
     with manage_file.open_bifrost_file(
@@ -307,20 +312,12 @@ def clear_values(
             h5_file,
             h5_dataset=h5_dataset,
             axis_values=axis_values,
+            axis_ranges={},
+            value_tolerance=value_tolerance,
         )
         block_values = h5_dataset[entry_selection.block_slices]
         block_values[entry_selection.indices_in_block] = numpy.nan
         h5_dataset[entry_selection.block_slices] = block_values
-
-
-def _as_axis_values(
-    axis_values: collections.abc.Mapping[str, typing.Any] | None,
-) -> collections.abc.Mapping[str, typing.Any]:
-    if axis_values is None:
-        resolved_axis_values: collections.abc.Mapping[str, typing.Any] = {}
-    else:
-        resolved_axis_values = axis_values
-    return resolved_axis_values
 
 
 ##
