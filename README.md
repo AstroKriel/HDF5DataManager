@@ -1,5 +1,29 @@
 # HDF5DataManager (`bifrost`; the Rainbow Bridge)
 
+`bifrost` stores simulation measurements in HDF5 files that both Python and Julia can read. A file holds named axes, such as `time_snapshots` or `k`, and named datasets, such as `spectra/kinetic_energy`, where each dimension of a dataset lies along one axis. Every axis and dataset carries its units and a LaTeX label, and entries not yet measured are stored as gaps, so a file can be filled in one snapshot at a time. The axes are standard HDF5 dimension scales, so tools such as `xarray` find the axis of each dimension without `bifrost`.
+
+## Getting set up
+
+```bash
+cd Asgard/sindri/submodules/bifrost
+uv sync
+```
+
+## Usage
+
+From Python, build a file with `manage_file`, `manage_axes` and `manage_datasets`, describing each axis and dataset with a `metadata_types.Metadata`, then read it back with `load_datasets`, optionally keeping only a range along each axis.
+
+The `bifrost` command looks inside a file and copies parts of it:
+
+```bash
+bifrost inspect <file>                  # axes, datasets, how full each dataset is, and unused space
+bifrost inspect <file> <dataset>        # value summary and which axis entries are still gaps
+bifrost extract <file> <output>         # copy chosen datasets into a new file, optionally cut along an axis
+bifrost repack <file>                   # reclaim the space left by removed data
+```
+
+A command asks for anything it needs that was left off the command line. Pass `-h` to any command for usage details.
+
 ## License
 
 This project is licensed under the MIT License; see the [LICENSE.md](./LICENSE.md) file for details.

@@ -1,36 +1,86 @@
+##
+## === PACKAGE METADATA
+##
+
 [project]
 name = "bifrost"
 version = "0.1.0"
-description = "bifrost: a hdf5 data manager"
+description = "bifrost: named datasets on named axes in HDF5, readable from Python and Julia"
 readme = "README.md"
 authors = [
   { name = "Neco Kriel", email = "necokriel@gmail.com" }
 ]
 requires-python = ">=3.11"
 dependencies = [
-  "add-trailing-comma>=3.2.0",
-  "h5py>=3.13.0",
-  "yapf>=0.43.0",
+    "h5py>=3.13.0",
+    "huginn",
+    "numpy>=2.3.2",
 ]
 
+[project.scripts]
+bifrost = "bifrost.bifrost_cli:main"
+
+## huginn is not on PyPI, so it is installed from git
+[tool.uv.sources]
+huginn = { git = "https://github.com/AstroKriel/TerminalInterface.git", rev = "03b5b1a4bbee4771d985cd5d5de55309b5e18615" }
+
+##
+## === BUILD SYSTEM
+##
+
+## hatchling packages the source into a distributable wheel
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
-[dependency-groups]
-dev = ["basedpyright>=1.0"]
-
+## point hatchling to the importable source code
 [tool.hatch.build]
 sources = ["src"]
 
+##
+## === DEVELOPMENT DEPENDENCIES
+##
+
+## xarray and h5netcdf only check that other tools can read bifrost files
+[dependency-groups]
+dev = [
+    "basedpyright>=1.0",
+    "h5netcdf>=1.6.0",
+    "pytest>=9.0.2",
+    "xarray>=2025.1.0",
+]
+
+##
+## === TEST RUNNER (pytest)
+##
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]  # makes src/ visible to pytest without installing the package
+testpaths = ["utests"]
+
+##
+## === TYPE CHECKER (basedpyright)
+##
+
 [tool.basedpyright]
-include = ["src", "tests"]
-reportMissingImports = true
-reportMissingTypeStubs = false
-reportExplicitAny = "none"
-reportAny = "none"
-reportImplicitStringConcatenation = "none"
-reportImplicitOverride = "none"
-reportUnusedCallResult = "none"
-reportOptionalSubscript = "none"
-reportUninitializedInstanceVariable = "none"
+include = ["src", "utests"]
+extraPaths = ["src", "utests"]
+
+## --- rules to enforce
+reportMissingImports = true  # error on unresolvable imports
+reportMissingTypeStubs = false  # h5py ships no type stubs
+
+## --- rules to suppress
+reportExplicitAny = "none"  # numpy and h5py code uses Any extensively; unavoidable
+reportAny = "none"  # noisy cascade of the above
+reportUnknownMemberType = "none"  # cascade from h5py having no type stubs; not actionable
+reportUnknownVariableType = "none"  # cascade from h5py having no type stubs; not actionable
+reportUnknownArgumentType = "none"  # cascade from h5py having no type stubs; not actionable
+reportImplicitStringConcatenation = "none"  # valid style for long error messages
+reportUnusedCallResult = "none"  # tests build inputs only to see them raise
+reportPrivateUsage = "none"  # tests legitimately access private members
+reportImplicitOverride = "none"  # too verbose to require @override on every overriding method
+reportUninitializedInstanceVariable = "none"  # false positive for unittest classes (pyright misses variables set in setUp())
+reportUnannotatedClassAttribute = "none"  # unittest attributes are set in setUp(), not declared on the class
+reportUnnecessaryIsInstance = "none"  # isinstance guards for runtime safety beyond what annotations enforce
+reportUnreachable = "none"  # paired with the above: guards after exhaustive isinstance chains appear unreachable to pyright

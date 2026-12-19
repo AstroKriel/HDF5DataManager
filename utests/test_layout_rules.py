@@ -1,0 +1,178 @@
+## { U-TEST
+
+##
+## === DEPENDENCIES
+##
+
+## stdlib
+import unittest
+
+## third-party
+import numpy
+
+## local
+from bifrost import axis_types, layout_rules, metadata_types
+
+##
+## === TEST SUITE
+##
+
+
+class TestLayoutRules_Names(unittest.TestCase):
+
+    def test_snake_case_names_pass(
+        self,
+    ):
+        layout_rules.ensure_valid_axis_name("time_snapshots")
+        layout_rules.ensure_valid_dataset_name("pdfs/magnetic_curvature/bin_centers")
+
+    def test_bad_names_raise(
+        self,
+    ):
+        for bad_name in ["Time", "1time", "time-snapshots", "", "time/snapshots"]:
+            with self.subTest(bad_name=bad_name):
+                with self.assertRaises(ValueError):
+                    layout_rules.ensure_valid_axis_name(bad_name)
+
+    def test_dataset_name_with_empty_part_raises(
+        self,
+    ):
+        with self.assertRaises(ValueError):
+            layout_rules.ensure_valid_dataset_name("spectra//kinetic_energy")
+
+
+class TestLayoutRules_Metadata(unittest.TestCase):
+
+    def test_any_non_empty_units_pass(
+        self,
+    ):
+        for units in ["g cm^-3", "code", "1"]:
+            with self.subTest(units=units):
+                layout_rules.ensure_valid_units(units)
+
+    def test_empty_units_raise(
+        self,
+    ):
+        with self.assertRaises(ValueError):
+            layout_rules.ensure_valid_units(" ")
+
+    def test_metadata_checks_its_fields(
+        self,
+    ):
+        for units, latex_label in [("", "k"), ("code", "$k$")]:
+            with self.subTest(
+                    units=units,
+                    latex_label=latex_label,
+            ):
+                with self.assertRaises(ValueError):
+                    metadata_types.Metadata(
+                        units=units,
+                        latex_label=latex_label,
+                    )
+
+    def test_latex_label_rules(
+        self,
+    ):
+        layout_rules.ensure_valid_latex_label(r"E_\mathrm{kin}")
+        for bad_label in ["$E$", r"\frac{a", ""]:
+            with self.subTest(bad_label=bad_label):
+                with self.assertRaises(ValueError):
+                    layout_rules.ensure_valid_latex_label(bad_label)
+
+
+class TestLayoutRules_Values(unittest.TestCase):
+
+    def test_axis_values_must_increase(
+        self,
+    ):
+        with self.assertRaises(ValueError):
+            layout_rules.ensure_valid_axis_values(
+                numpy.array([0.0, 2.0, 1.0]),
+                axis_name="time",
+            )
+
+    def test_axis_values_must_be_finite(
+        self,
+    ):
+        with self.assertRaises(ValueError):
+            layout_rules.ensure_valid_axis_values(
+                numpy.array([0.0, numpy.nan]),
+                axis_name="time",
+            )
+
+    def test_axis_values_reject_other_dtypes(
+        self,
+    ):
+        with self.assertRaises(TypeError):
+            layout_rules.ensure_valid_axis_values(
+                numpy.array([True, False]),
+                axis_name="flags",
+            )
+
+    def test_datasets_must_hold_nan(
+        self,
+    ):
+        with self.assertRaises(TypeError):
+            layout_rules.ensure_valid_dataset_dtype(
+                numpy.dtype(numpy.int64),
+                dataset_name="step_index",
+            )
+
+
+class TestAxisTypes_Axis(unittest.TestCase):
+
+    def test_edges_need_one_more_value(
+        self,
+    ):
+        axis_types.Axis(
+            name="density_bins",
+            values=numpy.array([0.5, 1.5]),
+            metadata=metadata_types.Metadata(
+                units="1",
+                latex_label=r"\rho",
+            ),
+            edges=numpy.array([0.0, 1.0, 2.0]),
+        )
+        with self.assertRaises(ValueError):
+            axis_types.Axis(
+                name="density_bins",
+                values=numpy.array([0.5, 1.5]),
+                metadata=metadata_types.Metadata(
+                    units="1",
+                    latex_label=r"\rho",
+                ),
+                edges=numpy.array([0.0, 1.0]),
+            )
+
+    def test_value_names_need_one_per_value(
+        self,
+    ):
+        with self.assertRaises(ValueError):
+            axis_types.Axis(
+                name="scheme",
+                values=numpy.array([0, 1]),
+                metadata=metadata_types.Metadata(
+                    units="1",
+                    latex_label="scheme",
+                ),
+                value_names=("plm", ),
+            )
+
+    def test_axis_range_rejects_reversed_bounds(
+        self,
+    ):
+        with self.assertRaises(ValueError):
+            axis_types.AxisRange(
+                minimum=2.0,
+                maximum=1.0,
+            )
+
+
+##
+## === ENTRY POINT
+##
+
+if __name__ == "__main__":
+    unittest.main()
+
+## } U-TEST

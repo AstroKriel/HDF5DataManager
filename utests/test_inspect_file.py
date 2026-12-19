@@ -1,0 +1,163 @@
+## { U-TEST
+
+##
+## === DEPENDENCIES
+##
+
+## stdlib
+import pathlib
+import tempfile
+import unittest
+
+## third-party
+import numpy
+
+## local
+import build_test_files
+from bifrost import (
+    axis_types,
+    inspect_file,
+    manage_axes,
+    manage_datasets,
+    metadata_types,
+)
+
+##
+## === TEST SUITE
+##
+
+
+class TestInspectFile_Summary(unittest.TestCase):
+
+    def setUp(
+        self,
+    ):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.file_path = pathlib.Path(self.temp_dir.name) / "run.h5"
+        build_test_files.create_spectrum_file(self.file_path)
+        build_test_files.fill_one_snapshot(
+            self.file_path,
+            time_value=1.0,
+        )
+
+    def tearDown(
+        self,
+    ):
+        self.temp_dir.cleanup()
+
+    def test_summary_names_axes_and_counts_filled_entries(
+        self,
+    ):
+        file_summary = inspect_file.get_file_summary(self.file_path)
+        self.assertEqual([_axis.name for _axis in file_summary.axis_summaries], ["k", "time_snapshots"])
+        (spectrum_summary, ) = file_summary.dataset_summaries
+        self.assertEqual(spectrum_summary.axis_names, ("time_snapshots", "k"))
+        self.assertEqual(spectrum_summary.shape, (3, 4))
+        self.assertEqual(spectrum_summary.num_entries, 12)
+        self.assertEqual(spectrum_summary.num_filled_entries, 4)
+
+    def test_removed_data_shows_as_unused_space(
+        self,
+    ):
+        manage_axes.add_axis(
+            self.file_path,
+            axis=axis_types.Axis(
+                name="position_x",
+                values=numpy.arange(256.0),
+                metadata=metadata_types.Metadata(
+                    units="code",
+                    latex_label="x",
+                ),
+            ),
+        )
+        for dataset_name in ("slices/density", "slices/pressure"):
+            manage_datasets.add_dataset(
+                self.file_path,
+                dataset_name=dataset_name,
+                axis_names=("position_x", "k"),
+                metadata=metadata_types.Metadata(
+                    units="code",
+                    latex_label=r"\rho",
+                ),
+            )
+            manage_datasets.fill_values(
+                self.file_path,
+                dataset_name=dataset_name,
+                values=numpy.ones((256, 4)),
+            )
+        unused_bytes_before = inspect_file.get_file_summary(self.file_path).unused_bytes
+        manage_datasets.remove_dataset(
+            self.file_path,
+            dataset_name="slices/density",
+        )
+        unused_bytes_after = inspect_file.get_file_summary(self.file_path).unused_bytes
+        self.assertGreaterEqual(unused_bytes_after - unused_bytes_before, 256 * 4 * 8)
+
+
+class TestInspectFile_Detail(unittest.TestCase):
+
+    def setUp(
+        self,
+    ):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.file_path = pathlib.Path(self.temp_dir.name) / "run.h5"
+        build_test_files.create_spectrum_file(self.file_path)
+        manage_axes.extend_axis(
+            self.file_path,
+            axis_name="time_snapshots",
+            new_values=numpy.array([3.0, 4.0]),
+        )
+        for time_value in (1.0, 4.0):
+            build_test_files.fill_one_snapshot(
+                self.file_path,
+                time_value=time_value,
+            )
+
+    def tearDown(
+        self,
+    ):
+        self.temp_dir.cleanup()
+
+    def test_detail_summarises_values_and_coverage(
+        self,
+    ):
+        dataset_detail = inspect_file.get_dataset_detail(
+            self.file_path,
+            dataset_name=build_test_files.SPECTRUM_NAME,
+        )
+        self.assertEqual(dataset_detail.minimum, 1.0)
+        self.assertEqual(dataset_detail.maximum, 4.0)
+        self.assertEqual(dataset_detail.median, 2.5)
+        time_coverage, k_coverage = dataset_detail.axis_coverages
+        self.assertEqual(time_coverage.num_filled_entries, 2)
+        self.assertEqual(time_coverage.missing_ranges, ((0.0, 0.0), (2.0, 3.0)))
+        self.assertEqual(k_coverage.missing_ranges, ())
+
+    def test_empty_dataset_has_no_value_summary(
+        self,
+    ):
+        manage_datasets.add_dataset(
+            self.file_path,
+            dataset_name="spectra/magnetic_energy",
+            axis_names=("time_snapshots", "k"),
+            metadata=metadata_types.Metadata(
+                units="code",
+                latex_label=r"E_\mathrm{mag}(k)",
+            ),
+        )
+        dataset_detail = inspect_file.get_dataset_detail(
+            self.file_path,
+            dataset_name="spectra/magnetic_energy",
+        )
+        self.assertIsNone(dataset_detail.median)
+        self.assertEqual(dataset_detail.dataset_summary.num_filled_entries, 0)
+
+
+##
+## === ENTRY POINT
+##
+
+if __name__ == "__main__":
+    unittest.main()
+
+## } U-TEST
