@@ -42,6 +42,10 @@ class TestManageFile_Create(unittest.TestCase):
         )
         file_attributes = manage_file.load_file_attributes(self.file_path)
         self.assertEqual(file_attributes["bifrost_layout"], layout_rules.LAYOUT_VERSION)
+        self.assertEqual(
+            file_attributes["chunk_target_bytes"],
+            layout_rules.DEFAULT_CHUNK_SIZING.target_bytes,
+        )
         self.assertEqual(file_attributes["description"], "a test run")
 
     def test_existing_file_is_not_replaced(
@@ -112,12 +116,14 @@ class TestManageFile_Attributes(unittest.TestCase):
     def test_reserved_attributes_cannot_be_replaced(
         self,
     ):
-        with self.assertRaises(ValueError):
-            manage_file.add_file_attributes(
-                self.file_path,
-                attributes={"bifrost_layout": 2},
-                overwrite=True,
-            )
+        for attribute_name in ("bifrost_layout", "chunk_target_bytes"):
+            with self.subTest(attribute_name=attribute_name):
+                with self.assertRaises(ValueError):
+                    manage_file.add_file_attributes(
+                        self.file_path,
+                        attributes={attribute_name: 2},
+                        overwrite=True,
+                    )
 
 
 ##

@@ -6,6 +6,7 @@
 
 ## stdlib
 import dataclasses
+import math
 import pathlib
 import typing
 
@@ -23,11 +24,16 @@ from bifrost import (
 
 ##
 ## === CONSTANTS
-## unused space below both is mostly HDF5 bookkeeping, which repacking does not reclaim.
 ##
 
+## unused space below both is mostly HDF5 bookkeeping, which repacking does not reclaim
 REPACK_MINIMUM_UNUSED_BYTES: int = 1024 * 1024
 REPACK_MINIMUM_UNUSED_FRACTION: float = 0.1
+
+## chunks are small once many of them each hold under this share of the chunk target, as for a dataset whose first
+## axis was short when it was created and has grown since; a small table stored as one chunk never counts
+SMALL_CHUNK_MAXIMUM_FRACTION: float = 0.25
+SMALL_CHUNK_MINIMUM_COUNT: int = 16
 
 ##
 ## === DATA TYPES
@@ -66,6 +72,7 @@ class DatasetSummary:
     units: str
     num_entries: int
     num_filled_entries: int
+    chunk_shape: tuple[int, ...]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -78,6 +85,10 @@ class FileSummary:
     - `unused_bytes`:
         The file size less the bytes its axes and datasets take up: space left by removed data, which repacking
         reclaims, plus HDF5 bookkeeping, which it does not.
+
+    - `names_with_small_chunks`:
+        The axes and datasets stored in many chunks well below the chunk target of the file; repacking re-chunks them
+        for their current shapes.
     """
 
     file_path: pathlib.Path
@@ -86,6 +97,7 @@ class FileSummary:
     file_attributes: dict[str, str]
     axis_summaries: tuple[AxisSummary, ...]
     dataset_summaries: tuple[DatasetSummary, ...]
+    names_with_small_chunks: tuple[str, ...]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -149,6 +161,7 @@ def get_file_summary(
             ) for _dataset_name in _read_layout.get_dataset_names(h5_file)
         )
         stored_bytes = get_stored_bytes(h5_file)
+        names_with_small_chunks = _find_names_with_small_chunks(h5_file)
     file_size_bytes = file_path.stat().st_size
     file_summary = FileSummary(
         file_path=file_path,
@@ -157,8 +170,25 @@ def get_file_summary(
         file_attributes=file_attributes,
         axis_summaries=axis_summaries,
         dataset_summaries=dataset_summaries,
+        names_with_small_chunks=names_with_small_chunks,
     )
     return file_summary
+
+
+def _find_names_with_small_chunks(
+    h5_file: h5py.File,
+) -> tuple[str, ...]:
+    small_chunk_bytes = SMALL_CHUNK_MAXIMUM_FRACTION * _read_layout.read_chunk_sizing(h5_file).target_bytes
+    member_names = _read_layout.get_axis_names(h5_file) + _read_layout.get_dataset_names(h5_file)
+    names_with_small_chunks: list[str] = []
+    for member_name in member_names:
+        h5_member = _read_layout.as_h5_dataset(h5_file[member_name])
+        chunk_bytes = math.prod(_read_layout.get_chunk_shape(h5_member)) * h5_member.dtype.itemsize
+        chunks_are_small = chunk_bytes < small_chunk_bytes
+        chunks_are_many = int(h5_member.id.get_num_chunks()) > SMALL_CHUNK_MINIMUM_COUNT
+        if chunks_are_small and chunks_are_many:
+            names_with_small_chunks.append(member_name)
+    return tuple(names_with_small_chunks)
 
 
 def check_repack_is_worthwhile(
@@ -239,6 +269,7 @@ def _summarise_dataset(
         units=_read_layout.read_metadata(h5_dataset).units,
         num_entries=int(numpy.prod(h5_dataset.shape)),
         num_filled_entries=_count_filled_entries(h5_dataset),
+        chunk_shape=_read_layout.get_chunk_shape(h5_dataset),
     )
     return dataset_summary
 

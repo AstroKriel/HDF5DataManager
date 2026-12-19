@@ -23,6 +23,7 @@ from bifrost import (
     _write_layout,
     axis_types,
     inspect_file,
+    layout_rules,
     manage_file,
 )
 
@@ -51,14 +52,16 @@ def extract_datasets(
     names: collections.abc.Sequence[str],
     axis_ranges: collections.abc.Mapping[str, axis_types.AxisRange] | None = None,
     value_tolerance: axis_types.ValueTolerance = axis_types.DEFAULT_VALUE_TOLERANCE,
+    chunk_sizing: layout_rules.ChunkSizing | None = None,
 ) -> None:
     """
     Write a new, standalone file holding only the chosen datasets and the axes they use.
 
     Each of `names` is a dataset or a group, which brings every dataset below it. `axis_ranges` trims the named axes,
     and every chosen dataset on them, to the entries inside each range, whose ends match the stored values within
-    `value_tolerance`. The new file is written next to `output_path` and only moved into place once complete; an
-    existing file at `output_path` is refused.
+    `value_tolerance`. The new file is chunked for its own shapes with `chunk_sizing`, or with the chunk target of the
+    source file when it is `None`. The new file is written next to `output_path` and only moved into place once
+    complete; an existing file at `output_path` is refused.
     """
     file_path = pathlib.Path(file_path)
     output_path = pathlib.Path(output_path)
@@ -85,6 +88,7 @@ def extract_datasets(
             dataset_names=dataset_names,
             axis_ranges=_select_entries.as_axis_ranges(axis_ranges),
             value_tolerance=value_tolerance,
+            chunk_sizing=chunk_sizing,
         )
     os.replace(partial_path, output_path)
 
@@ -138,12 +142,15 @@ def _get_axis_names_of_datasets(
 
 def repack_file(
     file_path: pathlib.Path,
+    *,
+    chunk_sizing: layout_rules.ChunkSizing | None = None,
 ) -> RepackResult:
     """
-    Rewrite a file to reclaim the space left inside it by removed data.
+    Rewrite a file to reclaim the space left inside it by removed data, and re-chunk it for its current shapes.
 
-    The copy is written next to the file and replaces it only once complete, so a failure leaves the original
-    untouched. Refuses to start when the disk has less free space than the copy needs.
+    `chunk_sizing` replaces the chunk target of the file; `None` keeps it. The copy is written next to the file and
+    replaces it only once complete, so a failure leaves the original untouched. Refuses to start when the disk has
+    less free space than the copy needs.
     """
     file_path = pathlib.Path(file_path)
     old_size_bytes = file_path.stat().st_size
@@ -158,6 +165,7 @@ def repack_file(
             dataset_names=_read_layout.get_dataset_names(h5_file),
             axis_ranges={},
             value_tolerance=axis_types.DEFAULT_VALUE_TOLERANCE,
+            chunk_sizing=chunk_sizing,
         )
     os.replace(partial_path, file_path)
     repack_result = RepackResult(
@@ -218,6 +226,7 @@ def _write_partial_copy(
     dataset_names: list[str],
     axis_ranges: collections.abc.Mapping[str, axis_types.AxisRange],
     value_tolerance: axis_types.ValueTolerance,
+    chunk_sizing: layout_rules.ChunkSizing | None,
 ) -> pathlib.Path:
     """Write the copy next to `output_path` and return its path; a failure removes the partial copy."""
     ensure_enough_free_space(
@@ -237,6 +246,7 @@ def _write_partial_copy(
                 dataset_names=dataset_names,
                 axis_ranges=axis_ranges,
                 value_tolerance=value_tolerance,
+                chunk_sizing=chunk_sizing,
             )
     except BaseException:
         partial_path.unlink(missing_ok=True)
@@ -252,9 +262,15 @@ def _copy_file_contents(
     dataset_names: list[str],
     axis_ranges: collections.abc.Mapping[str, axis_types.AxisRange],
     value_tolerance: axis_types.ValueTolerance,
+    chunk_sizing: layout_rules.ChunkSizing | None,
 ) -> None:
     for attribute_name, attribute_value in h5_file.attrs.items():
         new_h5_file.attrs[attribute_name] = attribute_value
+    if chunk_sizing is not None:
+        manage_file.write_chunk_sizing(
+            new_h5_file,
+            chunk_sizing=chunk_sizing,
+        )
     range_slices: dict[str, slice] = {}
     for axis_name in axis_names:
         axis = _read_layout.read_axis(

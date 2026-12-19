@@ -74,6 +74,13 @@ def _format_axis_lengths(
     return f"({axes_text})"
 
 
+def _format_chunks(
+    dataset_summary: inspect_file.DatasetSummary,
+) -> str:
+    chunk_shape_text = " x ".join(str(_length) for _length in dataset_summary.chunk_shape)
+    return chunk_shape_text
+
+
 def _format_filled_percent(
     *,
     num_filled_entries: int,
@@ -112,6 +119,22 @@ def _format_unused_space(
     else:
         advice_text = "too little to be worth repacking"
     return f"{unused_text}; {advice_text}"
+
+
+def _format_chunk_advice(
+    file_summary: inspect_file.FileSummary,
+) -> str:
+    names_with_small_chunks = file_summary.names_with_small_chunks
+    if len(names_with_small_chunks) == 0:
+        advice_text = "suit the chunk target"
+    elif len(names_with_small_chunks) == 1:
+        advice_text = f"`{names_with_small_chunks[0]}` is stored in small chunks; `bifrost repack` re-chunks it"
+    else:
+        advice_text = (
+            f"`{names_with_small_chunks[0]}` and {len(names_with_small_chunks) - 1} others are stored in small chunks;"
+            " `bifrost repack` re-chunks them"
+        )
+    return advice_text
 
 
 ##
@@ -257,6 +280,7 @@ def _show_file_summary(
         items={
             "size": format_bytes(file_summary.file_size_bytes),
             "unused": _format_unused_space(file_summary),
+            "chunks": _format_chunk_advice(file_summary),
             **file_summary.file_attributes,
         },
     )
@@ -322,6 +346,8 @@ def _show_dataset_detail(
             format_number(dataset_detail.mean),
             "median":
             format_number(dataset_detail.median),
+            "chunks":
+            _format_chunks(dataset_summary),
         },
     )
     manage_log.log_outcome(

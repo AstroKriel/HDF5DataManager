@@ -119,6 +119,45 @@ class TestLayoutRules_Values(unittest.TestCase):
             )
 
 
+class TestLayoutRules_ChunkSizing(unittest.TestCase):
+
+    def test_growing_dimension_is_lengthened_to_the_target(
+        self,
+    ):
+        chunk_shape = layout_rules.ChunkSizing(target_bytes=65536).get_chunk_shape(
+            shape=(0, 64),
+            itemsize=8,
+        )
+        self.assertEqual(chunk_shape, (128, 64))
+
+    def test_fixed_dataset_below_the_target_is_one_chunk(
+        self,
+    ):
+        chunk_shape = layout_rules.DEFAULT_CHUNK_SIZING.get_chunk_shape(
+            shape=(3, 4),
+            itemsize=8,
+        )
+        self.assertEqual(chunk_shape, (3, 4))
+
+    def test_entry_above_the_target_is_split(
+        self,
+    ):
+        ## one 1024^2 float64 slice is 8 MiB: halving its longest dimension three times reaches 1 MiB
+        chunk_shape = layout_rules.DEFAULT_CHUNK_SIZING.get_chunk_shape(
+            shape=(0, 1024, 1024),
+            itemsize=8,
+        )
+        self.assertEqual(chunk_shape, (1, 256, 512))
+
+    def test_target_outside_the_hdf5_limits_is_refused(
+        self,
+    ):
+        for target_bytes in (0, 2**32):
+            with self.subTest(target_bytes=target_bytes):
+                with self.assertRaises(ValueError):
+                    layout_rules.ChunkSizing(target_bytes=target_bytes)
+
+
 class TestAxisTypes_Axis(unittest.TestCase):
 
     def test_edges_need_one_more_value(

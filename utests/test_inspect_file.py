@@ -16,6 +16,7 @@ import numpy
 import build_test_files
 from bifrost import (
     axis_types,
+    copy_file,
     inspect_file,
     manage_axes,
     manage_datasets,
@@ -92,6 +93,36 @@ class TestInspectFile_Summary(unittest.TestCase):
         )
         unused_bytes_after = inspect_file.get_file_summary(self.file_path).unused_bytes
         self.assertGreaterEqual(unused_bytes_after - unused_bytes_before, 256 * 4 * 8)
+
+    def test_fresh_file_has_no_small_chunks(
+        self,
+    ):
+        file_summary = inspect_file.get_file_summary(self.file_path)
+        self.assertEqual(file_summary.names_with_small_chunks, ())
+
+    def test_grown_dataset_is_named_until_repacked(
+        self,
+    ):
+        ## the spectrum was created on 3 time values, so its chunks hold 3 entries; 60 more snapshots give 21 chunks
+        new_time_values = 3.0 + numpy.arange(60.0)
+        manage_axes.extend_axis(
+            self.file_path,
+            axis_name="time_snapshots",
+            new_values=new_time_values,
+        )
+        for time_value in new_time_values.tolist():
+            build_test_files.fill_one_snapshot(
+                self.file_path,
+                time_value=time_value,
+            )
+        file_summary = inspect_file.get_file_summary(self.file_path)
+        self.assertEqual(
+            file_summary.names_with_small_chunks,
+            ("time_snapshots", build_test_files.SPECTRUM_NAME),
+        )
+        copy_file.repack_file(self.file_path)
+        repacked_summary = inspect_file.get_file_summary(self.file_path)
+        self.assertEqual(repacked_summary.names_with_small_chunks, ())
 
     def test_bookkeeping_alone_is_not_worth_repacking(
         self,

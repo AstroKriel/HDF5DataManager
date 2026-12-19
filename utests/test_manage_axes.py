@@ -375,15 +375,19 @@ class TestManageAxes_Empty(unittest.TestCase):
         numpy.testing.assert_array_equal(spectrum.axes[0].values, [0.0, 0.5, 1.0])
         numpy.testing.assert_array_equal(spectrum.values[:, 0], [0.0, 0.5, 1.0])
 
-    def test_chunks_match_a_dataset_created_with_one_entry(
+    def test_chunks_along_an_empty_axis_grow_to_the_chunk_target(
         self,
     ):
+        ## one spectrum is 64 float64 values, 512 bytes, so 2048 of them fill the 1 MiB default
         with h5py.File(self.file_path, "r") as h5_file:
             h5_spectrum = h5_file["spectrum"]
-            if not isinstance(h5_spectrum, h5py.Dataset):
-                self.fail("`spectrum` is not an HDF5 dataset.")
+            h5_time = h5_file["time"]
+            if (not isinstance(h5_spectrum, h5py.Dataset)) or (not isinstance(h5_time, h5py.Dataset)):
+                self.fail("`spectrum` and `time` must be HDF5 datasets.")
             spectrum_chunks = h5_spectrum.chunks
-        self.assertEqual(spectrum_chunks, (1, 64))
+            time_chunks = h5_time.chunks
+        self.assertEqual(spectrum_chunks, (2048, 64))
+        self.assertEqual(time_chunks, (131072, ))
 
     def test_extract_and_repack_keep_an_empty_axis(
         self,

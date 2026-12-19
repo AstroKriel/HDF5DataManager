@@ -45,18 +45,18 @@ def _create_resizable_h5_dataset(
     dtype: numpy.dtype[typing.Any],
     fill_value: float | None,
 ) -> h5py.Dataset:
-    ## h5py guesses chunk shapes from the shape at creation, so a dimension of length zero is created with length one
-    ## and then shrunk; its chunks match those of a dataset created with its first entry
-    creation_shape = tuple(max(_length, 1) for _length in shape)
+    chunk_shape = _read_layout.read_chunk_sizing(h5_file).get_chunk_shape(
+        shape=shape,
+        itemsize=dtype.itemsize,
+    )
     h5_dataset = h5_file.create_dataset(
         name,
-        shape=creation_shape,
+        shape=shape,
         maxshape=tuple(None for _ in shape),
-        chunks=True,
+        chunks=chunk_shape,
         dtype=dtype,
         fillvalue=fill_value,
     )
-    h5_dataset.resize(shape)
     return h5_dataset
 
 

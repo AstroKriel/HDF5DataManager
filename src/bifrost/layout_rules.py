@@ -6,7 +6,9 @@
 
 ## stdlib
 import collections.abc
+import dataclasses
 import enum
+import math
 import string
 import typing
 
@@ -29,6 +31,7 @@ DATASET_DTYPES: tuple[numpy.dtype[typing.Any], ...] = (
     numpy.dtype(numpy.float32),
     numpy.dtype(numpy.float64),
 )
+MAX_CHUNK_BYTES: int = 2**32
 _NAME_FIRST_CHARS: str = string.ascii_lowercase
 _NAME_CHARS: str = string.ascii_lowercase + string.digits + "_"
 
@@ -43,7 +46,57 @@ class AttributeNames(str, enum.Enum):
     FILE_DESCRIPTION = "description"
     EDGES = "edges"
     VALUE_NAMES = "value_names"
+    CHUNK_TARGET_BYTES = "chunk_target_bytes"
 
+
+@dataclasses.dataclass(frozen=True)
+class ChunkSizing:
+    """
+    About how many bytes each chunk of a file holds; a chunk is the unit HDF5 reads and writes.
+
+    Chunks follow the first dimension, along which entries are written one at a time (such as snapshots). A chunk
+    starts as one entry along it; an entry larger than `target_bytes` is split by halving its longest dimension, and a
+    smaller one is lengthened along the first dimension to about `target_bytes`, up to its length if it has values.
+    The shape depends only on the current shape and `target_bytes`, so repacking recomputes it.
+    """
+
+    target_bytes: int = 1_048_576
+
+    def __post_init__(
+        self,
+    ) -> None:
+        target_is_valid = isinstance(self.target_bytes, int) and (1 <= self.target_bytes < MAX_CHUNK_BYTES)
+        if not target_is_valid:
+            raise ValueError(
+                f"`target_bytes` must be an integer from 1 to below {MAX_CHUNK_BYTES}, the HDF5 limit;"
+                f" got {self.target_bytes}.",
+            )
+
+    def get_chunk_shape(
+        self,
+        *,
+        shape: tuple[int, ...],
+        itemsize: int,
+    ) -> tuple[int, ...]:
+        chunk_shape = [1] + [max(_length, 1) for _length in shape[1:]]
+        while (math.prod(chunk_shape) * itemsize > self.target_bytes) and (max(chunk_shape) > 1):
+            longest_dimension = chunk_shape.index(max(chunk_shape))
+            chunk_shape[longest_dimension] = math.ceil(chunk_shape[longest_dimension] / 2)
+        entry_bytes = math.prod(chunk_shape) * itemsize
+        num_entries_in_target = max(self.target_bytes // entry_bytes, 1)
+        first_dimension_is_empty = shape[0] == 0
+        if first_dimension_is_empty:
+            chunk_shape[0] = num_entries_in_target
+        else:
+            chunk_shape[0] = min(num_entries_in_target, shape[0])
+        return tuple(chunk_shape)
+
+
+##
+## === DEFAULTS
+##
+
+DEFAULT_CHUNK_SIZING: ChunkSizing = ChunkSizing()
 
 ##
 ## === NAMES

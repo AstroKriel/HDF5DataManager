@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 ## third-party
+import h5py
 import numpy
 import xarray
 
@@ -18,6 +19,7 @@ import build_test_files
 from bifrost import (
     axis_types,
     copy_file,
+    layout_rules,
     load_datasets,
     manage_axes,
     manage_datasets,
@@ -101,6 +103,59 @@ class TestCopyFile_Extract(unittest.TestCase):
         numpy.testing.assert_array_equal(spectrum.axes[0].values, [1.0, 2.0])
         numpy.testing.assert_array_equal(spectrum.values[0], [11.0, 12.0, 13.0, 14.0])
         self.assertEqual(manage_file.load_file_attributes(self.output_path)["mach"], 5.0)
+
+    def _get_spectrum_chunks(
+        self,
+        file_path: pathlib.Path,
+    ) -> tuple[int, ...] | None:
+        with h5py.File(file_path, "r") as h5_file:
+            h5_spectrum = h5_file[build_test_files.SPECTRUM_NAME]
+            if not isinstance(h5_spectrum, h5py.Dataset):
+                self.fail("the spectrum is not an HDF5 dataset.")
+            spectrum_chunks = h5_spectrum.chunks
+        return spectrum_chunks
+
+    def test_extract_and_insert_chunk_for_the_current_shape(
+        self,
+    ):
+        ## a spectrum on a time axis that has values is chunked up to that length, whatever it was before
+        copy_file.extract_datasets(
+            self.file_path,
+            output_path=self.output_path,
+            names=["spectra"],
+            axis_ranges={
+                "time_snapshots": axis_types.AxisRange(
+                    minimum=1.0,
+                    maximum=2.0,
+                ),
+            },
+        )
+        manage_axes.extend_axis(
+            self.file_path,
+            axis_name="time_snapshots",
+            new_values=numpy.array([0.5]),
+        )
+        self.assertEqual(self._get_spectrum_chunks(self.output_path), (2, 4))
+        self.assertEqual(self._get_spectrum_chunks(self.file_path), (4, 4))
+
+    def test_extract_with_a_chunk_target_records_it(
+        self,
+    ):
+        ## one spectrum entry is 4 float64 values, 32 bytes, so a 64 byte target holds two entries
+        copy_file.extract_datasets(
+            self.file_path,
+            output_path=self.output_path,
+            names=["spectra"],
+            chunk_sizing=layout_rules.ChunkSizing(target_bytes=64),
+        )
+        self.assertEqual(self._get_spectrum_chunks(self.output_path), (2, 4))
+        self.assertEqual(
+            manage_file.load_file_attributes(
+                self.output_path,
+            )[layout_rules.AttributeNames.CHUNK_TARGET_BYTES.value],
+            64,
+        )
+        self.assertEqual(self._get_spectrum_chunks(self.file_path), (3, 4))
 
     def test_extract_refuses_an_existing_output(
         self,
@@ -197,6 +252,32 @@ class TestCopyFile_Repack(unittest.TestCase):
         numpy.testing.assert_array_equal(spectrum.values[2], [1.0, 2.0, 3.0, 4.0])
         self.assertTrue(bool(numpy.all(numpy.isnan(spectrum.values[:2]))))
         self.assertFalse(copy_file.get_partial_path(self.file_path).exists())
+
+    def test_repack_with_a_chunk_target_re_chunks_the_file(
+        self,
+    ):
+        ## the 4096-value profile is one 32 KiB chunk at the default; a 1 KiB target splits it into chunks of 128
+        copy_file.repack_file(
+            self.file_path,
+            chunk_sizing=layout_rules.ChunkSizing(target_bytes=1024),
+        )
+        with h5py.File(self.file_path, "r") as h5_file:
+            h5_profile = h5_file["profiles/density"]
+            if not isinstance(h5_profile, h5py.Dataset):
+                self.fail("the profile is not an HDF5 dataset.")
+            profile_chunks = h5_profile.chunks
+        self.assertEqual(profile_chunks, (128, ))
+        self.assertEqual(
+            manage_file.load_file_attributes(
+                self.file_path,
+            )[layout_rules.AttributeNames.CHUNK_TARGET_BYTES.value],
+            1024,
+        )
+        profile = load_datasets.load_dataset(
+            self.file_path,
+            dataset_name="profiles/density",
+        )
+        numpy.testing.assert_array_equal(profile.values, numpy.ones(4096))
 
 
 ##

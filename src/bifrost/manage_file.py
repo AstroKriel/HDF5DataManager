@@ -79,16 +79,34 @@ def create_file(
     file_path: pathlib.Path,
     *,
     description: str | None = None,
+    chunk_sizing: layout_rules.ChunkSizing = layout_rules.DEFAULT_CHUNK_SIZING,
 ) -> None:
-    """Create an empty bifrost file; refuses to replace a file that already exists."""
+    """
+    Create an empty bifrost file; refuses to replace a file that already exists.
+
+    Every axis and dataset added later is stored in chunks of about `chunk_sizing`; `copy_file.repack_file` changes it.
+    """
     file_path = pathlib.Path(file_path)
     layout_rules.ensure_valid_description(description)
     if file_path.exists():
         raise FileExistsError(f"a file already exists at {file_path}; remove it first, or pick another path.")
     with h5py.File(file_path, "w-") as h5_file:
         h5_file.attrs[layout_rules.AttributeNames.LAYOUT_VERSION.value] = layout_rules.LAYOUT_VERSION
+        write_chunk_sizing(
+            h5_file,
+            chunk_sizing=chunk_sizing,
+        )
         if description is not None:
             h5_file.attrs[layout_rules.AttributeNames.FILE_DESCRIPTION.value] = description
+
+
+def write_chunk_sizing(
+    h5_file: h5py.File,
+    *,
+    chunk_sizing: layout_rules.ChunkSizing,
+) -> None:
+    """Record `chunk_sizing` on the file, for the axes and datasets created in it from now on."""
+    h5_file.attrs[layout_rules.AttributeNames.CHUNK_TARGET_BYTES.value] = chunk_sizing.target_bytes
 
 
 ##
@@ -105,7 +123,8 @@ def add_file_attributes(
     """
     Store values that describe the whole file, such as simulation parameters or a parameter file as text.
 
-    An attribute that already exists is only replaced with `overwrite=True`; the layout version is never replaced.
+    An attribute that already exists is only replaced with `overwrite=True`; the layout version and chunk target are
+    never replaced here.
     """
     _ensure_valid_file_attributes(attributes)
     with open_bifrost_file(
@@ -133,6 +152,8 @@ def _ensure_valid_file_attributes(
             raise ValueError(f"attribute names must be snake_case; got `{attribute_name}`.")
         if attribute_name == layout_rules.AttributeNames.LAYOUT_VERSION.value:
             raise ValueError(f"`{attribute_name}` is set when the file is created and cannot be replaced.")
+        if attribute_name == layout_rules.AttributeNames.CHUNK_TARGET_BYTES.value:
+            raise ValueError(f"`{attribute_name}` is set when the file is created, and changed by repacking.")
         value_is_bool = isinstance(attribute_value, bool)
         value_is_allowed = isinstance(attribute_value, (int, float, str)) and (not value_is_bool)
         if not value_is_allowed:

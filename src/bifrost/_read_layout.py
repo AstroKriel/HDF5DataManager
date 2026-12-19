@@ -17,6 +17,35 @@ import numpy.typing
 from bifrost import axis_types, layout_rules, metadata_types
 
 ##
+## === CHUNKS
+##
+
+
+def read_chunk_sizing(
+    h5_file: h5py.File,
+) -> layout_rules.ChunkSizing:
+    """Return the `ChunkSizing` recorded on the file, which every new axis and dataset in it follows."""
+    chunk_sizing = layout_rules.ChunkSizing(
+        target_bytes=int(
+            numpy.asarray(h5_file.attrs[layout_rules.AttributeNames.CHUNK_TARGET_BYTES.value]),
+        ),
+    )
+    return chunk_sizing
+
+
+def get_chunk_shape(
+    h5_dataset: h5py.Dataset,
+) -> tuple[int, ...]:
+    """Return the chunk shape of an axis or dataset, which bifrost always stores in chunks."""
+    chunk_shape = h5_dataset.chunks
+    if chunk_shape is None:
+        raise ValueError(
+            f"`{h5_dataset.name}` is not chunked; bifrost stores every axis and dataset in chunks.",
+        )
+    return tuple(int(_length) for _length in chunk_shape)
+
+
+##
 ## === FIND OBJECTS
 ##
 
