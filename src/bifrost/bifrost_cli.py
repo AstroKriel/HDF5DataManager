@@ -556,7 +556,15 @@ def main() -> None:
     manage_log.set_log_file_path(log_file_path=log_file_path)
     try:
         manage_cli.run_cli(command_line_tool=COMMAND_LINE_TOOL)
-    except (FileExistsError, FileNotFoundError, KeyError, OSError, TypeError, ValueError) as error:
+    except (
+            FileExistsError,
+            FileNotFoundError,
+            KeyError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+    ) as error:
         manage_log.exit_with_error(str(error))
 
 

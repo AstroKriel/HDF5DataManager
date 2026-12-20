@@ -24,6 +24,14 @@ bifrost repack <file>                   # reclaim the space left by removed data
 
 A command asks for anything it needs that was left off the command line. Pass `-h` to any command for usage details.
 
+## Sharing a file between processes
+
+Write each file from one process at a time. Reading while a job writes is fine:
+
+- On the same machine, HDF5 locks the file while it is open, so a read and a write each wait up to 60 s for the other to close it.
+- On a cluster filesystem shared between machines, such as Lustre mounted with `localflock`, the lock reaches only processes on the same node. A read from a login node can then catch a write from a compute node halfway and raise an HDF5 error; the stored data is unaffected and reading again is safe.
+- `bifrost repack` waits until the file has gone 2 s unwritten, and refuses a file that changed while it was being copied. Still, repack a file only once no job writes to it.
+
 ## License
 
 This project is licensed under the MIT License; see the [LICENSE.md](./LICENSE.md) file for details.

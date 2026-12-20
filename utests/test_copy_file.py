@@ -5,9 +5,12 @@
 ##
 
 ## stdlib
+import os
 import pathlib
 import tempfile
+import typing
 import unittest
+import unittest.mock
 
 ## third-party
 import h5py
@@ -273,6 +276,46 @@ class TestCopyFile_Repack(unittest.TestCase):
             )[layout_rules.AttributeNames.CHUNK_TARGET_BYTES.value],
             1024,
         )
+        profile = load_datasets.load_dataset(
+            self.file_path,
+            dataset_name="profiles/density",
+        )
+        numpy.testing.assert_array_equal(profile.values, numpy.ones(4096))
+
+    def test_repack_refuses_a_file_that_keeps_being_written(
+        self,
+    ):
+        ## the file was written moments ago in setUp, and the wait for it to go unwritten is cut short
+        with unittest.mock.patch.object(manage_file, "LOCK_WAIT_SECONDS", 0.3):
+            with self.assertRaisesRegex(RuntimeError, "a job may still be writing to it"):
+                copy_file.repack_file(self.file_path)
+        self.assertFalse(copy_file.get_partial_path(self.file_path).exists())
+
+    def test_repack_discards_the_copy_when_the_file_changes_meanwhile(
+        self,
+    ):
+        ## a write from another machine sharing the disk changes the file without HDF5 locking out the copy
+        write_partial_copy = copy_file._write_partial_copy
+
+        def write_partial_copy_then_touch_the_file(
+            *args: typing.Any,
+            **kwargs: typing.Any,
+        ) -> pathlib.Path:
+            partial_path = write_partial_copy(*args, **kwargs)
+            os.utime(
+                self.file_path,
+                ns=(0, self.file_path.stat().st_mtime_ns + 1_000_000_000),
+            )
+            return partial_path
+
+        with unittest.mock.patch.object(
+                copy_file,
+                "_write_partial_copy",
+                side_effect=write_partial_copy_then_touch_the_file,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "changed while it was being repacked"):
+                copy_file.repack_file(self.file_path)
+        self.assertFalse(copy_file.get_partial_path(self.file_path).exists())
         profile = load_datasets.load_dataset(
             self.file_path,
             dataset_name="profiles/density",

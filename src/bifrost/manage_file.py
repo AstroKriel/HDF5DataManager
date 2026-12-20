@@ -9,6 +9,7 @@ import collections.abc
 import contextlib
 import enum
 import pathlib
+import time
 
 ## third-party
 import h5py
@@ -16,6 +17,14 @@ import numpy
 
 ## local
 from bifrost import layout_rules
+
+##
+## === CONSTANTS
+##
+
+## long enough for another process to finish reading or writing a snapshot
+LOCK_WAIT_SECONDS: float = 60.0
+LOCK_RETRY_SECONDS: float = 0.01
 
 ##
 ## === DATA TYPES
@@ -39,16 +48,44 @@ def open_bifrost_file(
     *,
     file_mode: FileModes,
 ) -> collections.abc.Generator[h5py.File]:
-    """Open an existing bifrost file, after checking it has a layout version this package understands."""
+    """
+    Open an existing bifrost file, after checking it has a layout version this package understands.
+
+    While another process on the same machine has the file open, HDF5 refuses to open it for writing, and refuses
+    to read it while it is being written; this waits up to `LOCK_WAIT_SECONDS` for the other process to close it.
+    """
     file_path = pathlib.Path(file_path)
     if not file_path.is_file():
         raise FileNotFoundError(f"bifrost file not found: {file_path}.")
-    with h5py.File(file_path, file_mode.value) as h5_file:
+    h5_file = _open_once_unlocked(
+        file_path,
+        file_mode=file_mode,
+    )
+    with h5_file:
         _ensure_known_layout_version(
             h5_file,
             file_path=file_path,
         )
         yield h5_file
+
+
+def _open_once_unlocked(
+    file_path: pathlib.Path,
+    *,
+    file_mode: FileModes,
+) -> h5py.File:
+    wait_deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    while True:
+        try:
+            h5_file = h5py.File(file_path, file_mode.value)
+            return h5_file
+        except BlockingIOError as error:
+            wait_is_over = time.monotonic() > wait_deadline
+            if wait_is_over:
+                raise BlockingIOError(
+                    f"another process has {file_path} open; waited {LOCK_WAIT_SECONDS:.0f} s for it to close.",
+                ) from error
+        time.sleep(LOCK_RETRY_SECONDS)
 
 
 def _ensure_known_layout_version(

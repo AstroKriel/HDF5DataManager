@@ -10,6 +10,7 @@ import dataclasses
 import os
 import pathlib
 import shutil
+import time
 
 ## third-party
 import h5py
@@ -28,6 +29,14 @@ from bifrost import (
 )
 
 ##
+## === CONSTANTS
+##
+
+## Lustre records write times to the second, so only a file unwritten for longer shows every later write
+REPACK_UNWRITTEN_SECONDS: float = 2.0
+REPACK_POLL_SECONDS: float = 0.1
+
+##
 ## === DATA TYPES
 ##
 
@@ -38,6 +47,15 @@ class RepackResult:
 
     old_size_bytes: int
     new_size_bytes: int
+
+
+@dataclasses.dataclass(frozen=True)
+class _FileState:
+    """What changes when any process writes to or replaces a file, on any machine sharing its disk."""
+
+    size_bytes: int
+    modified_ns: int
+    inode: int
 
 
 ##
@@ -150,14 +168,22 @@ def repack_file(
 
     `chunk_sizing` replaces the chunk target of the file; `None` keeps it. The copy is written next to the file and
     replaces it only once complete, so a failure leaves the original untouched. Refuses to start when the disk has
-    less free space than the copy needs.
+    less free space than the copy needs. Since a process on another machine sharing the disk can write without HDF5
+    locking it out, it first waits until the file has gone `REPACK_UNWRITTEN_SECONDS` unwritten, and discards the copy
+    if the file changed while it was copied.
     """
     file_path = pathlib.Path(file_path)
-    old_size_bytes = file_path.stat().st_size
+    _wait_until_unwritten(file_path)
     with manage_file.open_bifrost_file(
             file_path,
             file_mode=manage_file.FileModes.READ,
     ) as h5_file:
+        old_file_state = _get_file_state(file_path)
+        file_was_written_meanwhile = _get_seconds_since_written(old_file_state) < REPACK_UNWRITTEN_SECONDS
+        if file_was_written_meanwhile:
+            raise RuntimeError(
+                f"{file_path} was written while repacking waited to open it; a job may still be writing to it.",
+            )
         partial_path = _write_partial_copy(
             h5_file,
             output_path=file_path,
@@ -167,12 +193,54 @@ def repack_file(
             value_tolerance=axis_types.DEFAULT_VALUE_TOLERANCE,
             chunk_sizing=chunk_sizing,
         )
-    os.replace(partial_path, file_path)
+        file_is_unchanged = _get_file_state(file_path) == old_file_state
+        if not file_is_unchanged:
+            partial_path.unlink()
+            raise RuntimeError(
+                f"{file_path} changed while it was being repacked, so the copy was discarded; a job may still be"
+                " writing to it.",
+            )
+        ## replaced while still open, so no process on this machine can write in between
+        os.replace(partial_path, file_path)
     repack_result = RepackResult(
-        old_size_bytes=old_size_bytes,
+        old_size_bytes=old_file_state.size_bytes,
         new_size_bytes=file_path.stat().st_size,
     )
     return repack_result
+
+
+def _get_file_state(
+    file_path: pathlib.Path,
+) -> _FileState:
+    file_stat = file_path.stat()
+    file_state = _FileState(
+        size_bytes=file_stat.st_size,
+        modified_ns=file_stat.st_mtime_ns,
+        inode=file_stat.st_ino,
+    )
+    return file_state
+
+
+def _get_seconds_since_written(
+    file_state: _FileState,
+) -> float:
+    seconds_since_written = time.time() - file_state.modified_ns / 1e9
+    return seconds_since_written
+
+
+def _wait_until_unwritten(
+    file_path: pathlib.Path,
+) -> None:
+    wait_deadline = time.monotonic() + manage_file.LOCK_WAIT_SECONDS
+    while _get_seconds_since_written(_get_file_state(file_path)) < REPACK_UNWRITTEN_SECONDS:
+        wait_is_over = time.monotonic() > wait_deadline
+        if wait_is_over:
+            raise RuntimeError(
+                f"{file_path} was written within every {REPACK_UNWRITTEN_SECONDS:.0f} s for"
+                f" {manage_file.LOCK_WAIT_SECONDS:.0f} s; a job may still be writing to it, so repack it once the job"
+                " is done.",
+            )
+        time.sleep(REPACK_POLL_SECONDS)
 
 
 ##
