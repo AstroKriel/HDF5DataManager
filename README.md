@@ -1,6 +1,6 @@
 # HDF5DataManager (`bifrost`; the rainbow bridge)
 
-`bifrost` is a library that builds a workflow around HDF5 (a compact binary format), in which your datasets are stored together inside a single file that `bifrost` creates and manages. Datasets can be added, removed or filled in, and any dataset, or any part of a dataset, can be read without reading the rest of the file. The library also provides scripts to inspect and interact with a file.
+`bifrost` is a library that builds a workflow around HDF5 (a compact binary format), in which your datasets are stored together inside a single file that `bifrost` creates and manages. Datasets can be added, removed or extended, and any dataset, or any part of a dataset, can be read without reading the rest of the file. The library also provides scripts to inspect and interact with a file.
 
 ## Getting set up
 
