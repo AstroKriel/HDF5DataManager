@@ -23,7 +23,7 @@ bifrost = "bifrost.bifrost_cli:main"
 
 ## heimdall and huginn are not on PyPI, so they are installed from git
 [tool.uv.sources]
-heimdall = { git = "https://github.com/AstroKriel/TypeValidator.git", rev = "56b5bfe3d10554d0b7e1a05e97a781bca22e2c3f" }
+heimdall = { git = "https://github.com/AstroKriel/TypeValidator.git", rev = "68c0ead12ef13a93c3d694cc50b9f5a1d51d98b1" }
 huginn = { git = "https://github.com/AstroKriel/TerminalInterface.git", rev = "03b5b1a4bbee4771d985cd5d5de55309b5e18615" }
 
 ##

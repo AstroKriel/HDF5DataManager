@@ -97,11 +97,11 @@ class Axis:
             raise ValueError(
                 f"`value_names` of axis `{self.name}` must hold one name per value ({self.values.size}); got {len(value_names)}.",
             )
-        value_names_are_text = all(
-            isinstance(_value_name, str) and (_value_name.strip() != "") for _value_name in value_names
-        )
-        if not value_names_are_text:
-            raise ValueError(f"`value_names` of axis `{self.name}` must all be non-empty strings.")
+        for value_index, value_name in enumerate(value_names):
+            validate_types.ensure_nonblank_string(
+                param=value_name,
+                param_name=f"{self.name}.value_names[{value_index}]",
+            )
 
 
 @dataclasses.dataclass(frozen=True)
