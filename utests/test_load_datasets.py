@@ -358,8 +358,16 @@ class TestLoadDatasets_Tolerance(unittest.TestCase):
     def test_negative_tolerance_is_refused(
         self,
     ):
-        with self.assertRaisesRegex(ValueError, "`relative` must be finite and at least 0"):
+        with self.assertRaisesRegex(ValueError, "`relative` must be non-negative"):
             axis_types.ValueTolerance(relative=-1e-12)
+
+    def test_non_finite_or_boolean_tolerance_is_refused(
+        self,
+    ):
+        with self.assertRaisesRegex(ValueError, "`absolute` must be finite"):
+            axis_types.ValueTolerance(absolute=float("inf"))
+        with self.assertRaisesRegex(TypeError, "`absolute` must not be a boolean"):
+            axis_types.ValueTolerance(absolute=True)
 
 
 ##

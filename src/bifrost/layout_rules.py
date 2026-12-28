@@ -16,6 +16,9 @@ import typing
 import numpy
 import numpy.typing
 
+## personal (remote)
+from heimdall import validate_arrays, validate_types
+
 ##
 ## === CONSTANTS
 ##
@@ -121,8 +124,10 @@ def ensure_valid_axis_name(
     axis_name: str,
 ) -> None:
     """Raise unless `axis_name` is one snake_case word group, with no `/`."""
-    if not isinstance(axis_name, str):
-        raise TypeError(f"`axis_name` must be a string; got `{type(axis_name).__name__}`.")
+    validate_types.ensure_string(
+        param=axis_name,
+        param_name="axis_name",
+    )
     name_is_valid = check_name_part_is_valid(axis_name)
     if not name_is_valid:
         raise ValueError(
@@ -134,8 +139,10 @@ def ensure_valid_dataset_name(
     dataset_name: str,
 ) -> None:
     """Raise unless every `/`-separated part of `dataset_name` is snake_case."""
-    if not isinstance(dataset_name, str):
-        raise TypeError(f"`dataset_name` must be a string; got `{type(dataset_name).__name__}`.")
+    validate_types.ensure_string(
+        param=dataset_name,
+        param_name="dataset_name",
+    )
     name_parts = dataset_name.split("/")
     parts_are_valid = all(check_name_part_is_valid(_name_part) for _name_part in name_parts)
     if not parts_are_valid:
@@ -154,8 +161,10 @@ def ensure_valid_units(
     units: str,
 ) -> None:
     """Raise unless `units` is non-empty text, such as `g cm^-3`, `code`, or `1` for dimensionless values."""
-    if not isinstance(units, str):
-        raise TypeError(f"`units` must be a string; got `{type(units).__name__}`.")
+    validate_types.ensure_string(
+        param=units,
+        param_name="units",
+    )
     if units.strip() == "":
         raise ValueError("`units` must not be empty; use `1` for dimensionless values.")
 
@@ -189,8 +198,10 @@ def ensure_valid_description(
 def _ensure_non_empty_description(
     description: str,
 ) -> None:
-    if not isinstance(description, str):
-        raise TypeError(f"`description` must be a string or `None`; got `{type(description).__name__}`.")
+    validate_types.ensure_string(
+        param=description,
+        param_name="description",
+    )
     if description.strip() == "":
         raise ValueError("`description` must not be empty; pass `None` to leave it out.")
 
@@ -206,22 +217,27 @@ def ensure_valid_axis_values(
     axis_name: str,
 ) -> None:
     """Raise unless `values` is a 1D array of an allowed dtype, finite and strictly increasing; it may be empty."""
-    if not isinstance(values, numpy.ndarray):
-        raise TypeError(f"values of axis `{axis_name}` must be a numpy array; got `{type(values).__name__}`.")
+    param_name = f"{axis_name}.values"
+    validate_arrays.ensure_array(
+        array=values,
+        param_name=param_name,
+    )
     if values.dtype not in AXIS_DTYPES:
         raise TypeError(
             f"values of axis `{axis_name}` must be one of {[str(_dtype) for _dtype in AXIS_DTYPES]}; got `{values.dtype}`.",
         )
-    if values.ndim != 1:
-        raise ValueError(f"values of axis `{axis_name}` must be 1D; got shape {values.shape}.")
-    values_are_finite = bool(numpy.all(numpy.isfinite(values)))
-    if not values_are_finite:
-        raise ValueError(f"values of axis `{axis_name}` must be finite.")
-    values_are_increasing = bool(numpy.all(numpy.diff(values) > 0))
-    if not values_are_increasing:
-        raise ValueError(
-            f"values of axis `{axis_name}` must be strictly increasing (sorted, with no repeats).",
-        )
+    validate_arrays.ensure_1d(
+        array=values,
+        param_name=param_name,
+    )
+    validate_arrays.ensure_finite_array(
+        array=values,
+        param_name=param_name,
+    )
+    validate_arrays.ensure_strictly_increasing_array(
+        array=values,
+        param_name=param_name,
+    )
 
 
 def ensure_valid_dataset_dtype(
@@ -243,11 +259,15 @@ def ensure_finite_values(
     dataset_name: str,
 ) -> None:
     """Raise unless every value is finite; gaps are cleared on purpose, never written as NaN."""
-    values_are_finite = bool(numpy.all(numpy.isfinite(values)))
-    if not values_are_finite:
-        raise ValueError(
-            f"values for dataset `{dataset_name}` must be finite; use `clear_values` to turn entries back into gaps.",
+    try:
+        validate_arrays.ensure_finite_array(
+            array=values,
+            param_name="values",
         )
+    except ValueError as error:
+        raise ValueError(
+            f"cannot fill dataset `{dataset_name}`: {error} To turn entries back into gaps, use `clear_values`.",
+        ) from error
 
 
 ##
