@@ -161,12 +161,13 @@ def ensure_valid_units(
     units: str,
 ) -> None:
     """Raise unless `units` is non-empty text, such as `g cm^-3`, `code`, or `1` for dimensionless values."""
-    validate_types.ensure_string(
-        param=units,
-        param_name="units",
-    )
-    if units.strip() == "":
-        raise ValueError("`units` must not be empty; use `1` for dimensionless values.")
+    try:
+        validate_types.ensure_nonblank_string(
+            param=units,
+            param_name="units",
+        )
+    except ValueError as error:
+        raise ValueError(f"{error} Use `1` for dimensionless values.") from error
 
 
 def ensure_valid_latex_label(
@@ -198,12 +199,13 @@ def ensure_valid_description(
 def _ensure_non_empty_description(
     description: str,
 ) -> None:
-    validate_types.ensure_string(
-        param=description,
-        param_name="description",
-    )
-    if description.strip() == "":
-        raise ValueError("`description` must not be empty; pass `None` to leave it out.")
+    try:
+        validate_types.ensure_nonblank_string(
+            param=description,
+            param_name="description",
+        )
+    except ValueError as error:
+        raise ValueError(f"{error} Pass `None` to leave it out.") from error
 
 
 ##

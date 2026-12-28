@@ -53,7 +53,7 @@ class TestLayoutRules_Metadata(unittest.TestCase):
     def test_empty_units_raise(
         self,
     ):
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "`units` must not be blank. Use `1`"):
             layout_rules.ensure_valid_units(" ")
 
     def test_metadata_checks_its_fields(
@@ -195,6 +195,20 @@ class TestAxisTypes_Axis(unittest.TestCase):
                     latex_label="scheme",
                 ),
                 value_names=("plm", ),
+            )
+
+    def test_blank_value_name_is_refused(
+        self,
+    ):
+        with self.assertRaisesRegex(ValueError, "`scheme.value_names\\[1\\]` must not be blank"):
+            axis_types.Axis(
+                name="scheme",
+                values=numpy.array([0, 1]),
+                metadata=metadata_types.Metadata(
+                    units="1",
+                    latex_label="s",
+                ),
+                value_names=("plm", " "),
             )
 
     def test_axis_range_rejects_reversed_bounds(
