@@ -12,6 +12,9 @@ import typing
 import numpy
 import numpy.typing
 
+## personal (remote)
+from heimdall import validate_arrays, validate_types
+
 ## local
 from bifrost import layout_rules, metadata_types
 
@@ -53,10 +56,11 @@ class Axis:
             self.values,
             axis_name=self.name,
         )
-        if not isinstance(self.metadata, metadata_types.Metadata):
-            raise TypeError(
-                f"`metadata` of axis `{self.name}` must be a `Metadata`; got `{type(self.metadata).__name__}`.",
-            )
+        validate_types.ensure_type(
+            param=self.metadata,
+            param_name=f"{self.name}.metadata",
+            valid_types=metadata_types.Metadata,
+        )
         if self.edges is not None:
             self._ensure_valid_edges(self.edges)
         if self.value_names is not None:
@@ -66,10 +70,10 @@ class Axis:
         self,
         edges: numpy.typing.NDArray[numpy.float64],
     ) -> None:
-        if not isinstance(edges, numpy.ndarray):
-            raise TypeError(
-                f"`edges` of axis `{self.name}` must be a numpy array; got `{type(edges).__name__}`.",
-            )
+        validate_arrays.ensure_array(
+            array=edges,
+            param_name=f"{self.name}.edges",
+        )
         if self.values.size == 0:
             raise ValueError(
                 f"axis `{self.name}` is empty, so it cannot carry `edges`; an axis with edges cannot be extended.",
@@ -80,9 +84,10 @@ class Axis:
                 f"`edges` of axis `{self.name}` must hold {expected_num_edges} edges, one more than the values;"
                 f" got shape {edges.shape}.",
             )
-        edges_are_increasing = bool(numpy.all(numpy.diff(edges) > 0))
-        if not edges_are_increasing:
-            raise ValueError(f"`edges` of axis `{self.name}` must be strictly increasing.")
+        validate_arrays.ensure_strictly_increasing_array(
+            array=edges,
+            param_name=f"{self.name}.edges",
+        )
 
     def _ensure_valid_value_names(
         self,
@@ -114,12 +119,14 @@ class AxisRange:
     def __post_init__(
         self,
     ) -> None:
-        minimum_is_finite = bool(numpy.isfinite(self.minimum))
-        maximum_is_finite = bool(numpy.isfinite(self.maximum))
-        if (not minimum_is_finite) or (not maximum_is_finite):
-            raise ValueError(
-                f"`minimum` and `maximum` must be finite; got {self.minimum} and {self.maximum}.",
-            )
+        validate_types.ensure_finite_scalar(
+            param=self.minimum,
+            param_name="minimum",
+        )
+        validate_types.ensure_finite_scalar(
+            param=self.maximum,
+            param_name="maximum",
+        )
         if self.minimum > self.maximum:
             raise ValueError(f"`minimum` must not be above `maximum`; got {self.minimum} and {self.maximum}.")
 
@@ -137,10 +144,16 @@ class ValueTolerance:
     def __post_init__(
         self,
     ) -> None:
-        for field_name, field_value in (("absolute", self.absolute), ("relative", self.relative)):
-            field_is_valid = bool(numpy.isfinite(field_value)) and (field_value >= 0.0)
-            if not field_is_valid:
-                raise ValueError(f"`{field_name}` must be finite and at least 0; got {field_value}.")
+        validate_types.ensure_finite_scalar(
+            param=self.absolute,
+            param_name="absolute",
+            require_positive=True,
+        )
+        validate_types.ensure_finite_scalar(
+            param=self.relative,
+            param_name="relative",
+            require_positive=True,
+        )
 
     def get_allowed_difference(
         self,

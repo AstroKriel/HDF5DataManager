@@ -15,6 +15,9 @@ import h5py
 import numpy
 import numpy.typing
 
+## personal (remote)
+from heimdall import validate_types
+
 ## local
 from bifrost import (
     _read_layout,
@@ -51,10 +54,11 @@ def add_dataset(
         dataset_name=dataset_name,
         axis_names=axis_names,
     )
-    if not isinstance(metadata, metadata_types.Metadata):
-        raise TypeError(
-            f"`metadata` of dataset `{dataset_name}` must be a `Metadata`; got `{type(metadata).__name__}`.",
-        )
+    validate_types.ensure_type(
+        param=metadata,
+        param_name=f"{dataset_name}.metadata",
+        valid_types=metadata_types.Metadata,
+    )
     dataset_dtype = numpy.dtype(dtype)
     layout_rules.ensure_valid_dataset_dtype(
         dataset_dtype,
