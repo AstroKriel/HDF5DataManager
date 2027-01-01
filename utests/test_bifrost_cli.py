@@ -178,6 +178,18 @@ class TestBifrostCli_Commands(unittest.TestCase):
         self.assertFalse(self.output_path.exists())
 
 
+class TestBifrostCli_Groups(unittest.TestCase):
+
+    def test_every_cmd_is_in_a_group(
+        self,
+    ) -> None:
+        listed_cmds = bifrost_cli.COMMAND_LINE_TOOL.all_cmds
+        module_values: list[object] = list(vars(bifrost_cli).values())
+        for value in module_values:
+            if isinstance(value, manage_cli.Command):
+                self.assertIn(value, listed_cmds, value.name)
+
+
 ##
 ## === ENTRY POINT
 ##

@@ -452,97 +452,112 @@ def repack(
 
 
 ##
-## === TOOL
+## === COMMAND TABLE
 ##
+
+## --- LOOK
+
+_INSPECT_CMD = manage_cli.Command(
+    name="inspect",
+    description="show a whole file at a glance, or one dataset in detail",
+    fn=inspect,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="file_path",
+            description="the bifrost file; asked for if left out",
+            input_value_type=InputValueTypes.PATH,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
+        ),
+        cmd_args.PositionalArgument(
+            param_name="dataset_name",
+            description="a dataset to show in detail; the whole file if left out",
+            input_value_type=InputValueTypes.TEXT,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
+        ),
+    ],
+)
+
+## --- COPY
+
+_EXTRACT_CMD = manage_cli.Command(
+    name="extract",
+    description="write a new file holding only the chosen datasets; asks for anything left out",
+    fn=extract,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="file_path",
+            description="the bifrost file to extract from",
+            input_value_type=InputValueTypes.PATH,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
+        ),
+        cmd_args.PositionalArgument(
+            param_name="output_path",
+            description="where to write the new file; must not exist yet",
+            input_value_type=InputValueTypes.PATH,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
+        ),
+        cmd_args.NamedArgument(
+            long_arg_name="names",
+            description="the datasets or groups to take",
+            input_value_type=InputValueTypes.TEXT,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_MORE,
+            default_value=[],
+        ),
+        cmd_args.NamedArgument(
+            long_arg_name="axis",
+            description="an axis to cut along",
+            input_value_type=InputValueTypes.TEXT,
+        ),
+        cmd_args.NamedArgument(
+            long_arg_name="minimum",
+            description="the first value of the axis to keep (included)",
+            input_value_type=InputValueTypes.DECIMAL,
+        ),
+        cmd_args.NamedArgument(
+            long_arg_name="maximum",
+            description="the last value of the axis to keep (included)",
+            input_value_type=InputValueTypes.DECIMAL,
+        ),
+    ],
+)
+
+_REPACK_CMD = manage_cli.Command(
+    name="repack",
+    description="rewrite a file to reclaim the space left by removed data",
+    fn=repack,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="file_path",
+            description="the bifrost file to repack",
+            input_value_type=InputValueTypes.PATH,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
+        ),
+    ],
+)
+
+## --- GROUPS
+
+_LOOK_GROUP = manage_cli.CommandGroup(
+    title="Look",
+    cmds=[
+        _INSPECT_CMD,
+    ],
+)
+
+_COPY_GROUP = manage_cli.CommandGroup(
+    title="Copy",
+    cmds=[
+        _EXTRACT_CMD,
+        _REPACK_CMD,
+    ],
+)
 
 COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
     name="bifrost",
     description="look inside bifrost files, extract parts of them, and reclaim unused space",
     cmd_groups=[
-        manage_cli.CommandGroup(
-            title="Look",
-            cmds=[
-                manage_cli.Command(
-                    name="inspect",
-                    description="show a whole file at a glance, or one dataset in detail",
-                    fn=inspect,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="file_path",
-                            description="the bifrost file; asked for if left out",
-                            input_value_type=InputValueTypes.PATH,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
-                        ),
-                        cmd_args.PositionalArgument(
-                            param_name="dataset_name",
-                            description="a dataset to show in detail; the whole file if left out",
-                            input_value_type=InputValueTypes.TEXT,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
-                        ),
-                    ],
-                ),
-            ],
-        ),
-        manage_cli.CommandGroup(
-            title="Copy",
-            cmds=[
-                manage_cli.Command(
-                    name="extract",
-                    description=
-                    "write a new file holding only the chosen datasets; asks for anything left out",
-                    fn=extract,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="file_path",
-                            description="the bifrost file to extract from",
-                            input_value_type=InputValueTypes.PATH,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
-                        ),
-                        cmd_args.PositionalArgument(
-                            param_name="output_path",
-                            description="where to write the new file; must not exist yet",
-                            input_value_type=InputValueTypes.PATH,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
-                        ),
-                        cmd_args.NamedArgument(
-                            long_arg_name="names",
-                            description="the datasets or groups to take",
-                            input_value_type=InputValueTypes.TEXT,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_MORE,
-                            default_value=[],
-                        ),
-                        cmd_args.NamedArgument(
-                            long_arg_name="axis",
-                            description="an axis to cut along",
-                            input_value_type=InputValueTypes.TEXT,
-                        ),
-                        cmd_args.NamedArgument(
-                            long_arg_name="minimum",
-                            description="the first value of the axis to keep (included)",
-                            input_value_type=InputValueTypes.DECIMAL,
-                        ),
-                        cmd_args.NamedArgument(
-                            long_arg_name="maximum",
-                            description="the last value of the axis to keep (included)",
-                            input_value_type=InputValueTypes.DECIMAL,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="repack",
-                    description="rewrite a file to reclaim the space left by removed data",
-                    fn=repack,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="file_path",
-                            description="the bifrost file to repack",
-                            input_value_type=InputValueTypes.PATH,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
-                        ),
-                    ],
-                ),
-            ],
-        ),
+        _LOOK_GROUP,
+        _COPY_GROUP,
     ],
 )
 
